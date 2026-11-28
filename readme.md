@@ -164,3 +164,10 @@ deactivate
 - `py3env/bin/python3 gridSurface.py` send jobs to the grid to compute sensitivity and exclusion regions in oscillation space for your sample
     - `merge_files.py` to merge these files in the proper order to make plotting easier (see https://github.com/rhowell42/FeldmanCousinsMacros)  
 - `py3env/bin/python3 gridAsimovs.py` send jobs to the grid to compute 100,000 pseudo-experiment delta chi2s to determine Feldman Cousins contours for null hypothesis
+
+
+### FSI diagnostics
+
+Reusable FSI validation scripts are under [studies/fsi](studies/fsi/README.md).
+That directory is excluded from production grid tarballs. Keep generated study
+outputs outside the checkout or in ignored `studies/fsi/results/`.

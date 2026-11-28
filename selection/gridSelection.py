@@ -12,10 +12,20 @@ CONFIG=os.environ["PYTHONPATH"].split(":")[0].split("/")[-1]
 def createTarball(outDir):
   found = os.path.isfile(outDir)
   if(not found):
-    cmd = "tar -czf %s -C %s %s"%(outDir, baseDir+"../", "{} {}".format(MacroName,MAT))# remove /Ana/CCNuE from baseDir bc want to tar the release.
+    # Keep validation source in Git without copying it into each grid job.
+    # Root these patterns under the analysis directory: installed ROOT/flux
+    # inputs in the release must remain available to production.
+    cmd = [
+      "tar",
+      "--exclude={}/studies/fsi".format(MacroName),
+      "--exclude={}/fsi_*".format(MacroName),
+      "--exclude={}/.git".format(MacroName),
+      "-czf", outDir,
+      "-C", baseDir + "../",
+      MacroName, MAT,
+    ]
     print(cmd)
-    # os.system(cmd)
-    subprocess.run(cmd, shell=True, check=True)
+    subprocess.run(cmd, check=True)
 
 def unpackTarball( mywrapper):
   mywrapper.write("cd $CONDOR_DIR_INPUT\n")

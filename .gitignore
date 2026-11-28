@@ -13,3 +13,14 @@ runningNotes/
 *.npz
 *.csv
 *.pdf
+
+# Regenerable FSI diagnostics and legacy unpacked study bundles.
+/fsi_*
+/studies/fsi/results/
+/studies/fsi/**/*.json
+/studies/fsi/**/*.jsonl
+/studies/fsi/**/*.gz
+/studies/fsi/**/*.zip
+/studies/fsi/**/*.diff
+/studies/fsi/**/calculator_clone.C
+/studies/fsi/**/compiler.log
