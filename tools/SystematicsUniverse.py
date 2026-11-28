@@ -973,7 +973,8 @@ class CVPythonUniverse():
         weight = self.GetStandardWeightV4p3p0()
 
         # GENIE elastic-FSI bug fix
-        weight *= self.GetFSIWeight(1)
+        if self.mc_intType == 1:
+            weight *= self.GetFSIWeight(1)
 
         return weight
 
