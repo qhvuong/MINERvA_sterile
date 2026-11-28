@@ -1,0 +1,384 @@
+{
+  "scope": "Tejin HydrogenAnalysisMAT Cai header supplied in 050106 vs Quinn source fixture; not yet the older Dan-linked Cai header or the loaded standard calculator in each production.",
+  "results": [
+    {
+      "nucleus": "He4",
+      "species": "proton",
+      "region": "low",
+      "tejin_array": "lowEpolyHe4",
+      "quinn_array": "protonE1polyHe4",
+      "identical": true,
+      "max_abs_coefficient_difference": 0.0
+    },
+    {
+      "nucleus": "He4",
+      "species": "proton",
+      "region": "mid",
+      "tejin_array": "midEpolyHe4",
+      "quinn_array": "protonE2polyHe4",
+      "identical": true,
+      "max_abs_coefficient_difference": 0.0
+    },
+    {
+      "nucleus": "He4",
+      "species": "proton",
+      "region": "high",
+      "tejin_array": "highEpolyHe4",
+      "quinn_array": "protonE3polyHe4",
+      "identical": true,
+      "max_abs_coefficient_difference": 0.0
+    },
+    {
+      "nucleus": "He4",
+      "species": "neutron",
+      "region": "low",
+      "tejin_array": "lowEpolyHe4Anu",
+      "quinn_array": "neutronE1polyHe4",
+      "identical": true,
+      "max_abs_coefficient_difference": 0.0
+    },
+    {
+      "nucleus": "He4",
+      "species": "neutron",
+      "region": "mid",
+      "tejin_array": "midEpolyHe4Anu",
+      "quinn_array": "neutronE2polyHe4",
+      "identical": true,
+      "max_abs_coefficient_difference": 0.0
+    },
+    {
+      "nucleus": "He4",
+      "species": "neutron",
+      "region": "high",
+      "tejin_array": "highEpolyHe4Anu",
+      "quinn_array": "neutronE3polyHe4",
+      "identical": true,
+      "max_abs_coefficient_difference": 0.0
+    },
+    {
+      "nucleus": "C12",
+      "species": "proton",
+      "region": "low",
+      "tejin_array": "lowEpolyC12",
+      "quinn_array": "protonE1polyC12",
+      "identical": true,
+      "max_abs_coefficient_difference": 0.0
+    },
+    {
+      "nucleus": "C12",
+      "species": "proton",
+      "region": "mid",
+      "tejin_array": "midEpolyC12",
+      "quinn_array": "protonE2polyC12",
+      "identical": true,
+      "max_abs_coefficient_difference": 0.0
+    },
+    {
+      "nucleus": "C12",
+      "species": "proton",
+      "region": "high",
+      "tejin_array": "highEpolyC12",
+      "quinn_array": "protonE3polyC12",
+      "identical": true,
+      "max_abs_coefficient_difference": 0.0
+    },
+    {
+      "nucleus": "C12",
+      "species": "neutron",
+      "region": "low",
+      "tejin_array": "lowEpolyC12Anu",
+      "quinn_array": "neutronE1polyC12",
+      "identical": true,
+      "max_abs_coefficient_difference": 0.0
+    },
+    {
+      "nucleus": "C12",
+      "species": "neutron",
+      "region": "mid",
+      "tejin_array": "midEpolyC12Anu",
+      "quinn_array": "neutronE2polyC12",
+      "identical": true,
+      "max_abs_coefficient_difference": 0.0
+    },
+    {
+      "nucleus": "C12",
+      "species": "neutron",
+      "region": "high",
+      "tejin_array": "highEpolyC12Anu",
+      "quinn_array": "neutronE3polyC12",
+      "identical": true,
+      "max_abs_coefficient_difference": 0.0
+    },
+    {
+      "nucleus": "O16",
+      "species": "proton",
+      "region": "low",
+      "tejin_array": "lowEpolyO16",
+      "quinn_array": "protonE1polyO16",
+      "identical": false,
+      "max_abs_coefficient_difference": 328200.0
+    },
+    {
+      "nucleus": "O16",
+      "species": "proton",
+      "region": "mid",
+      "tejin_array": "midEpolyO16",
+      "quinn_array": "protonE2polyO16",
+      "identical": false,
+      "max_abs_coefficient_difference": 0.003463999999439693
+    },
+    {
+      "nucleus": "O16",
+      "species": "proton",
+      "region": "high",
+      "tejin_array": "highEpolyO16",
+      "quinn_array": "protonE3polyO16",
+      "identical": false,
+      "max_abs_coefficient_difference": 2.19999999995224e-06
+    },
+    {
+      "nucleus": "O16",
+      "species": "neutron",
+      "region": "low",
+      "tejin_array": "lowEpolyO16Anu",
+      "quinn_array": "neutronE1polyO16",
+      "identical": true,
+      "max_abs_coefficient_difference": 0.0
+    },
+    {
+      "nucleus": "O16",
+      "species": "neutron",
+      "region": "mid",
+      "tejin_array": "midEpolyO16Anu",
+      "quinn_array": "neutronE2polyO16",
+      "identical": true,
+      "max_abs_coefficient_difference": 0.0
+    },
+    {
+      "nucleus": "O16",
+      "species": "neutron",
+      "region": "high",
+      "tejin_array": "highEpolyO16Anu",
+      "quinn_array": "neutronE3polyO16",
+      "identical": true,
+      "max_abs_coefficient_difference": 0.0
+    },
+    {
+      "nucleus": "Si28",
+      "species": "proton",
+      "region": "low",
+      "tejin_array": "lowEpolySi28",
+      "quinn_array": "protonE1polySi28",
+      "identical": true,
+      "max_abs_coefficient_difference": 0.0
+    },
+    {
+      "nucleus": "Si28",
+      "species": "proton",
+      "region": "mid",
+      "tejin_array": "midEpolySi28",
+      "quinn_array": "protonE2polySi28",
+      "identical": true,
+      "max_abs_coefficient_difference": 0.0
+    },
+    {
+      "nucleus": "Si28",
+      "species": "proton",
+      "region": "high",
+      "tejin_array": "highEpolySi28",
+      "quinn_array": "protonE3polySi28",
+      "identical": true,
+      "max_abs_coefficient_difference": 0.0
+    },
+    {
+      "nucleus": "Si28",
+      "species": "neutron",
+      "region": "low",
+      "tejin_array": "lowEpolySi28Anu",
+      "quinn_array": "neutronE1polySi28",
+      "identical": true,
+      "max_abs_coefficient_difference": 0.0
+    },
+    {
+      "nucleus": "Si28",
+      "species": "neutron",
+      "region": "mid",
+      "tejin_array": "midEpolySi28Anu",
+      "quinn_array": "neutronE2polySi28",
+      "identical": true,
+      "max_abs_coefficient_difference": 0.0
+    },
+    {
+      "nucleus": "Si28",
+      "species": "neutron",
+      "region": "high",
+      "tejin_array": "highEpolySi28Anu",
+      "quinn_array": "neutronE3polySi28",
+      "identical": true,
+      "max_abs_coefficient_difference": 0.0
+    },
+    {
+      "nucleus": "Ar40",
+      "species": "proton",
+      "region": "low",
+      "tejin_array": "lowEpolyAr40",
+      "quinn_array": "protonE1polyAr40",
+      "identical": false,
+      "max_abs_coefficient_difference": 944823000000.0
+    },
+    {
+      "nucleus": "Ar40",
+      "species": "proton",
+      "region": "mid",
+      "tejin_array": "midEpolyAr40",
+      "quinn_array": "protonE2polyAr40",
+      "identical": false,
+      "max_abs_coefficient_difference": 27000.045319999997
+    },
+    {
+      "nucleus": "Ar40",
+      "species": "proton",
+      "region": "high",
+      "tejin_array": "highEpolyAr40",
+      "quinn_array": "protonE3polyAr40",
+      "identical": false,
+      "max_abs_coefficient_difference": 5.610000000100257e-07
+    },
+    {
+      "nucleus": "Ar40",
+      "species": "neutron",
+      "region": "low",
+      "tejin_array": "lowEpolyAr40Anu",
+      "quinn_array": "neutronE1polyAr40",
+      "identical": true,
+      "max_abs_coefficient_difference": 0.0
+    },
+    {
+      "nucleus": "Ar40",
+      "species": "neutron",
+      "region": "mid",
+      "tejin_array": "midEpolyAr40Anu",
+      "quinn_array": "neutronE2polyAr40",
+      "identical": true,
+      "max_abs_coefficient_difference": 0.0
+    },
+    {
+      "nucleus": "Ar40",
+      "species": "neutron",
+      "region": "high",
+      "tejin_array": "highEpolyAr40Anu",
+      "quinn_array": "neutronE3polyAr40",
+      "identical": true,
+      "max_abs_coefficient_difference": 0.0
+    },
+    {
+      "nucleus": "Fe56",
+      "species": "proton",
+      "region": "low",
+      "tejin_array": "lowEpolyFe56",
+      "quinn_array": "protonE1polyFe56",
+      "identical": false,
+      "max_abs_coefficient_difference": 728928184.2
+    },
+    {
+      "nucleus": "Fe56",
+      "species": "proton",
+      "region": "mid",
+      "tejin_array": "midEpolyFe56",
+      "quinn_array": "protonE2polyFe56",
+      "identical": false,
+      "max_abs_coefficient_difference": 0.2268000000040047
+    },
+    {
+      "nucleus": "Fe56",
+      "species": "proton",
+      "region": "high",
+      "tejin_array": "highEpolyFe56",
+      "quinn_array": "protonE3polyFe56",
+      "identical": false,
+      "max_abs_coefficient_difference": 1.3490000001503688e-06
+    },
+    {
+      "nucleus": "Fe56",
+      "species": "neutron",
+      "region": "low",
+      "tejin_array": "lowEpolyFe56Anu",
+      "quinn_array": "neutronE1polyFe56",
+      "identical": true,
+      "max_abs_coefficient_difference": 0.0
+    },
+    {
+      "nucleus": "Fe56",
+      "species": "neutron",
+      "region": "mid",
+      "tejin_array": "midEpolyFe56Anu",
+      "quinn_array": "neutronE2polyFe56",
+      "identical": true,
+      "max_abs_coefficient_difference": 0.0
+    },
+    {
+      "nucleus": "Fe56",
+      "species": "neutron",
+      "region": "high",
+      "tejin_array": "highEpolyFe56Anu",
+      "quinn_array": "neutronE3polyFe56",
+      "identical": true,
+      "max_abs_coefficient_difference": 0.0
+    },
+    {
+      "nucleus": "Pb208",
+      "species": "proton",
+      "region": "low",
+      "tejin_array": "lowEpolyPb208",
+      "quinn_array": "protonE1polyPb208",
+      "identical": false,
+      "max_abs_coefficient_difference": 1644834643.0
+    },
+    {
+      "nucleus": "Pb208",
+      "species": "proton",
+      "region": "mid",
+      "tejin_array": "midEpolyPb208",
+      "quinn_array": "protonE2polyPb208",
+      "identical": false,
+      "max_abs_coefficient_difference": 0.44080000001122244
+    },
+    {
+      "nucleus": "Pb208",
+      "species": "proton",
+      "region": "high",
+      "tejin_array": "highEpolyPb208",
+      "quinn_array": "protonE3polyPb208",
+      "identical": false,
+      "max_abs_coefficient_difference": 4.456000000097049e-06
+    },
+    {
+      "nucleus": "Pb208",
+      "species": "neutron",
+      "region": "low",
+      "tejin_array": "lowEpolyPb208Anu",
+      "quinn_array": "neutronE1polyPb208",
+      "identical": true,
+      "max_abs_coefficient_difference": 0.0
+    },
+    {
+      "nucleus": "Pb208",
+      "species": "neutron",
+      "region": "mid",
+      "tejin_array": "midEpolyPb208Anu",
+      "quinn_array": "neutronE2polyPb208",
+      "identical": true,
+      "max_abs_coefficient_difference": 0.0
+    },
+    {
+      "nucleus": "Pb208",
+      "species": "neutron",
+      "region": "high",
+      "tejin_array": "highEpolyPb208Anu",
+      "quinn_array": "neutronE3polyPb208",
+      "identical": true,
+      "max_abs_coefficient_difference": 0.0
+    }
+  ],
+  "current_source_sha256": "7491bdecceb7abf7169979dea4b2b8198ed16dcebb85da30502f3947b62870d1"
+}

@@ -1,0 +1,32 @@
+--- /exp/minerva/app/users/qvuong/MAT_AL9/MAT-MINERvA/weighters/weight_fsi.cxx
++++ /exp/minerva/app/users/drut1186/cmtuser/Minerva_v22r1p1_CCQENu/Ana/PlotUtils/PlotUtils/weight_fsi.cxx
+@@ -4,21 +4,24 @@
+ #include <functional>
+ #include <algorithm>
+ 
+ #include <TMath.h>
+ 
+-#include "PlotUtils/ChainWrapper.h"
+-
+-#include "weighters/weight_fsi.h"
++#include "ChainWrapper.h"
++
++#include "weight_fsi.h"
+ 
+ 
+ using std::sqrt;
+ 
+ namespace {
+ 
+-    class decreasingKE
+-    {
++    class decreasingKE : public std::binary_function <
++        PlotUtils::intranuke_particle,
++        PlotUtils::intranuke_particle,
++        bool
++        > {
+     public:
+         bool operator()(const PlotUtils::intranuke_particle& lhs,
+                         const PlotUtils::intranuke_particle& rhs)
+             {
+                 return lhs.__ke > rhs.__ke;

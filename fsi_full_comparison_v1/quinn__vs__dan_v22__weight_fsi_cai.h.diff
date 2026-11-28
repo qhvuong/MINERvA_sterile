@@ -1,0 +1,19 @@
+--- /exp/minerva/app/users/qvuong/MAT_AL9/MAT-MINERvA/weighters/weight_fsi_cai.h
++++ /exp/minerva/app/users/drut1186/cmtuser/Minerva_v22r1p1_CCQENu/Ana/PlotUtils/PlotUtils/weight_fsi_cai.h
+@@ -10,13 +10,13 @@
+ #include <TString.h>
+ #include <TH2D.h>
+ #include <TH1D.h>
+ #include <TFile.h>
+ #include <TMath.h>
+-#include "PlotUtils/genie_particle.h"
+-#include <cmath>
+-#include <cassert>
++#include "genie_particle.h"
++#include "math.h"
++#include "assert.h"
+ //For Compatibility with ROOT compiler
+ //uncomment the following:
+ //#define ROOT
+ 
+ /*!

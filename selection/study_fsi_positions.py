@@ -47,11 +47,12 @@ def main():
     from tools.FSIProbabilityBalance import diagnostic_cpp,generator_function,inspect_hadrons,BalanceAccumulator,KE_EDGES
     from tools.FSIPositions import indexed_fate_cpp, geometry, POSITION_FIELDS, PositionAccumulator
     from tools.FSIDirections import direction_geometry, DIRECTION_FIELDS, DirectionAccumulator
+    from tools.FSILineage import observations, LINEAGE_FIELDS, serialize_event
     if AC.is_pc or SC.USE_SWAPPED or abs(int(SC.AnaNuPDG))!=14 or AC.skip_2p2h:
         raise RuntimeError('Use unswapped CCnumu/CCnumubar MC without skip_2p2h')
     if not (SU.USE_MNVTUNE_V4P3P0 or SU.USE_MNVTUNE_V4P3P1):raise RuntimeError('Use V430 or V431')
     out=Path(opts.balance_output).resolve();out.mkdir(parents=True,exist_ok=False)
-    audit=dict(status='running',version=5,tree=opts.balance_tree,argv=remaining,
+    audit=dict(status='running',version=6,tree=opts.balance_tree,argv=remaining,
                playlist=AC.playlist,count=list(AC.count),AnaNuPDG=int(SC.AnaNuPDG),
                cohort='right-sign CC satisfying config.SignalDef.IsFiducial; all interaction types',
                baseline='unit and unchanged production V430 generator+flux without detector factors',
@@ -60,6 +61,7 @@ def main():
                SU_sha256=hashlib.sha256(Path(SU.__file__).read_bytes()).hexdigest(),
                KE_edges_MeV=list(KE_EDGES),POT_normalized=False,
                warning='alternative combinations and additive budgets are diagnostics, not proposed corrections')
+    audit['lineage_checks'] = dict(energy_tolerance_MeV=1e-4,angle_tolerance_rad=1e-5,QE_carbon_offset_MeV=25.,meaning='Kinematic/topology observations only, not independent GENIE fate truth')
     audit['position_geometry'] = dict(r0_fm=opts.position_r0_fm,nr=opts.position_nr,step_fm=opts.position_step_fm,units='fm',production_configuration_verified=False,reference='Inspected v10r8p9 XML defaults; not a physical nuclear-surface cut')
     write_json(out/'audit.json',audit)
     try:
@@ -119,8 +121,8 @@ def main():
                       'resonance_adjustment','event_combination_rules','ntot','preFSI_hadrons']
         hadron_fields=['chain_entry','category','targetA','stages','hadron_index','pdg','fate','ke_MeV',
                        'raw1','adjusted1','effective1','retained','eligible']
-        hadron_fields += POSITION_FIELDS + DIRECTION_FIELDS
-        with gzip.open(out/'events.csv.gz','wt',newline='') as ef,gzip.open(out/'hadrons.csv.gz','wt',newline='') as hf:
+        hadron_fields += POSITION_FIELDS + DIRECTION_FIELDS + LINEAGE_FIELDS
+        with gzip.open(out/'events.csv.gz','wt',newline='') as ef,gzip.open(out/'hadrons.csv.gz','wt',newline='') as hf,gzip.open(out/'generator_records.jsonl.gz','wt') as gf:
             ew=csv.DictWriter(ef,fieldnames=event_fields);ew.writeheader()
             hw=csv.DictWriter(hf,fieldnames=hadron_fields);hw.writeheader()
             for entry in range(n):
@@ -161,6 +163,7 @@ def main():
                 for record in records:
                     idx=record['record_index']
                     record.update(direction_geometry(record,probe_xyz,[vectors[5][idx],vectors[6][idx],vectors[7][idx]]))
+                    record.update(observations(record,vectors,integers[3],integers[4]))
                 max_combiner=max(max_combiner,abs(standard-variants['standard']))
                 if not math.isclose(standard,variants['standard'],rel_tol=1e-10,abs_tol=1e-10):
                     raise RuntimeError('Combination reconstruction mismatch at {}'.format(entry))
@@ -182,6 +185,10 @@ def main():
                         full=float(u.GetStandardWeightV4p3p0())
                         max_factorization=max(max_factorization,abs(full-baseline*detector))
                         if not math.isclose(full,baseline*detector,rel_tol=1e-10,abs_tol=1e-10):raise RuntimeError('Baseline factorization failed')
+                if category in ('QE','DIS') and integers[4]==12 and any(h['pdg']==2112 for h in records):
+                    saved=serialize_event(integers,vectors,position_vectors,baseline,standard)
+                    saved.update(chain_entry=entry,category=category,stages=stages)
+                    gf.write(json.dumps(saved,allow_nan=False)+'\n')
                 context=dict(chain_entry=entry,category=category,targetA=integers[4],targetZ=integers[5],
                              stages=';'.join(stages),true_Enu_GeV=float(u.mc_incomingE)*1e-3)
                 ew.writerow(dict(context,generator_baseline=baseline,ntot=ntot,preFSI_hadrons=len(records),**variants,**budget))

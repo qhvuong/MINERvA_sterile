@@ -1,0 +1,64 @@
+{
+  "created_utc": "2026-11-27T05:23:18.265750+00:00",
+  "analysis_repository": "/exp/minerva/app/users/qvuong/MAT_AL9/CC-NuE-XSec",
+  "areas": {
+    "quinn": "/exp/minerva/app/users/qvuong/MAT_AL9",
+    "dan_v22": "/exp/minerva/app/users/drut1186/cmtuser/Minerva_v22r1p1_CCQENu",
+    "tejin_dan_v21": "/exp/minerva/app/users/tejinc/cmtuser/Minerva_v21r1p1_Dan_CCQENu",
+    "tejin_drut_v22": "/exp/minerva/app/users/tejinc/cmtuser/Minerva_v22r1p1_drut1186",
+    "tejin_ccqenu_v22": "/exp/minerva/app/users/tejinc/cmtuser/Minerva_v22r1p1_CCQENu",
+    "tejin_mat": "/exp/minerva/app/users/tejinc/HydrogenAnalysisMAT"
+  },
+  "git": [
+    {
+      "area": "quinn",
+      "path": "/exp/minerva/app/users/qvuong/MAT_AL9/MAT-MINERvA",
+      "resolved_path": "/exp/minerva/app/users/qvuong/MAT_AL9/MAT-MINERvA",
+      "git_head": "c20ad220e95f55b4ef2e9426c56dd2a3800f7533"
+    },
+    {
+      "area": "dan_v22",
+      "path": "/exp/minerva/app/users/drut1186/cmtuser/Minerva_v22r1p1_CCQENu/Ana/PlotUtils",
+      "resolved_path": "/exp/minerva/app/users/drut1186/cmtuser/Minerva_v22r1p1_CCQENu/Ana/PlotUtils",
+      "git_head": null
+    },
+    {
+      "area": "dan_v22",
+      "path": "/exp/minerva/app/users/drut1186/cmtuser/Minerva_v22r1p1_CCQENu/Ana/CCQENu",
+      "resolved_path": "/exp/minerva/app/users/drut1186/cmtuser/Minerva_v22r1p1_CCQENu/Ana/CCQENu",
+      "git_head": null
+    },
+    {
+      "area": "tejin_dan_v21",
+      "path": "/exp/minerva/app/users/tejinc/cmtuser/Minerva_v21r1p1_Dan_CCQENu/Ana/PlotUtils",
+      "resolved_path": "/exp/minerva/app/users/tejinc/cmtuser/Minerva_v21r1p1_Dan_CCQENu/Ana/PlotUtils",
+      "git_head": null
+    },
+    {
+      "area": "tejin_dan_v21",
+      "path": "/exp/minerva/app/users/tejinc/cmtuser/Minerva_v21r1p1_Dan_CCQENu/Ana/CCQENu",
+      "resolved_path": "/exp/minerva/app/users/tejinc/cmtuser/Minerva_v21r1p1_Dan_CCQENu/Ana/CCQENu",
+      "git_head": null
+    },
+    {
+      "area": "tejin_drut_v22",
+      "path": "/exp/minerva/app/users/tejinc/cmtuser/Minerva_v22r1p1_drut1186/Ana/CCQENu",
+      "resolved_path": "/exp/minerva/app/users/tejinc/cmtuser/Minerva_v22r1p1_drut1186/Ana/CCQENu",
+      "git_head": null
+    },
+    {
+      "area": "tejin_ccqenu_v22",
+      "path": "/exp/minerva/app/users/tejinc/cmtuser/Minerva_v22r1p1_CCQENu/Ana/CCQENu",
+      "resolved_path": "/exp/minerva/app/users/tejinc/cmtuser/Minerva_v22r1p1_CCQENu/Ana/CCQENu",
+      "git_head": null
+    },
+    {
+      "area": "tejin_mat",
+      "path": "/exp/minerva/app/users/tejinc/HydrogenAnalysisMAT/MAT-MINERvA",
+      "resolved_path": "/exp/minerva/app/users/tejinc/HydrogenAnalysisMAT/MAT-MINERvA",
+      "git_head": null
+    }
+  ],
+  "user_plotutilsroot": "/exp/minerva/app/users/qvuong/MAT_AL9/opt/lib",
+  "limitation": "A source snapshot and dependency files do not prove which configuration or binary was used for publication. No other users setups or binaries were executed."
+}

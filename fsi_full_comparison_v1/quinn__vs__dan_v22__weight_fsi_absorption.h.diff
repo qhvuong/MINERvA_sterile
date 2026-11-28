@@ -1,0 +1,13 @@
+--- /exp/minerva/app/users/qvuong/MAT_AL9/MAT-MINERvA/weighters/weight_fsi_absorption.h
++++ /exp/minerva/app/users/drut1186/cmtuser/Minerva_v22r1p1_CCQENu/Ana/PlotUtils/PlotUtils/weight_fsi_absorption.h
+@@ -1,9 +1,10 @@
+ #ifndef weight_fsi_absorption_h
+ #define weight_fsi_absorption_h
+ 
+ #include <Rtypes.h>
++
+ 
+ namespace PlotUtils {
+ 
+     class ChainWrapper;
+     

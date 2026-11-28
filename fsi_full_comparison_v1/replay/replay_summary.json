@@ -1,0 +1,88 @@
+{
+  "method": "Complete collected standard calculator compiled with ROOT scalar/TMath::Abs/unused ChainWrapper shims. No ROOT binary validation. Fresh calculator per event avoids cache-dependent effects; cache behavior reviewed separately.",
+  "sources": {
+    "quinn": {
+      "cxx_sha256": "41748e6de3ab7a94ed9b587cfa396dbe39c4373efa68c7b8474e936528e1996c",
+      "header_sha256": "d17db61b6cda83778193b362a7d76fab7569824ac22f8be87d0b7618d13ef686"
+    },
+    "dan_v22": {
+      "cxx_sha256": "31675837fb8b5b030d21f75e9faf0c0a0ce50544d31f1f01e057902e430c4d05",
+      "header_sha256": "88e094f22dfa988d4f38249efd1f91e3956af04f707a574372d5c5e82569bdaf"
+    },
+    "tejin_dan_v21": {
+      "cxx_sha256": "31675837fb8b5b030d21f75e9faf0c0a0ce50544d31f1f01e057902e430c4d05",
+      "header_sha256": "88e094f22dfa988d4f38249efd1f91e3956af04f707a574372d5c5e82569bdaf"
+    },
+    "tejin_mat": {
+      "cxx_sha256": "d453fe8d657a0ddc917024ec2a094b42301b04792f6e6ab763954446ca3f3717",
+      "header_sha256": "d17db61b6cda83778193b362a7d76fab7569824ac22f8be87d0b7618d13ef686"
+    }
+  },
+  "scalar_grid_points": 5251050,
+  "scalar_max_differences": {
+    "dan_v22": 0.0,
+    "tejin_dan_v21": 0.0,
+    "tejin_mat": 0.0
+  },
+  "events": 12905,
+  "event_max_differences": {
+    "dan_v22": 0.0,
+    "tejin_dan_v21": 0.0,
+    "tejin_mat": 0.0
+  },
+  "max_difference_from_uploaded_installed_weights": 0.0,
+  "threshold_changed_events": {
+    "DIS": 1
+  },
+  "examples": [
+    {
+      "entry": 8273,
+      "category": "DIS",
+      "threshold_on": 1.1336404864973602,
+      "threshold_off": 1.7050174181115603
+    }
+  ],
+  "totals": [
+    {
+      "category": "DIS",
+      "basis": "generator_flux",
+      "events": 7302,
+      "baseline": 6065.1675421220225,
+      "threshold_on": 8101.649582795281,
+      "threshold_off": 8102.231302200655,
+      "ratio_on": 1.33576682367471,
+      "ratio_off": 1.3358627351893273
+    },
+    {
+      "category": "DIS",
+      "basis": "unit",
+      "events": 7302,
+      "baseline": 7302.0,
+      "threshold_on": 9717.638115718399,
+      "threshold_off": 9718.209492650012,
+      "ratio_on": 1.3308186956612433,
+      "ratio_off": 1.3308969450356083
+    },
+    {
+      "category": "QE",
+      "basis": "generator_flux",
+      "events": 5603,
+      "baseline": 4528.262102867288,
+      "threshold_on": 4553.685439363273,
+      "threshold_off": 4553.685439363273,
+      "ratio_on": 1.005614369468562,
+      "ratio_off": 1.005614369468562
+    },
+    {
+      "category": "QE",
+      "basis": "unit",
+      "events": 5603,
+      "baseline": 5603.0,
+      "threshold_on": 5655.348583507605,
+      "threshold_off": 5655.348583507605,
+      "ratio_on": 1.0093429561855445,
+      "ratio_off": 1.0093429561855445
+    }
+  ],
+  "scope": "Only exported carbon QE/DIS events containing a pre-FSI neutron; not an inclusive sample or full selection."
+}
