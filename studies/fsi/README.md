@@ -4,7 +4,7 @@ Keep the reusable source here; keep generated results outside the analysis
 checkout (for example, /exp/minerva/data/users/qvuong/fsi_studies) or in the
 ignored studies/fsi/results directory.
 
-The production grid tarball excludes this directory and legacy top-level
+The production grid tarball excludes the entire studies/ directory and legacy top-level
 fsi_* bundles. Do not move these helpers back into production tools/.
 Production tune and event-weight logic are unchanged by this cleanup.
 
@@ -78,7 +78,7 @@ Numerical helpers and launcher tests can run without ROOT. The optional original
 source fixture check skips if its source fixture is absent. ROOT/MAT event loops
 must be checked on the GPVM.
 
-selection/gridSelection.py uses path-scoped tar exclusions rather than excluding
+selection/gridSelection.py excludes the whole studies/ directory using a path-scoped tar rule, rather than excluding
 all *.root or *.json files; production resource files elsewhere in the release
 are preserved. Already-created shared tarballs are reused, so use a new tarball
 path/tag to get the cleaned payload.

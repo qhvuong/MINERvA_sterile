@@ -169,5 +169,5 @@ deactivate
 ### FSI diagnostics
 
 Reusable FSI validation scripts are under [studies/fsi](studies/fsi/README.md).
-That directory is excluded from production grid tarballs. Keep generated study
+The entire `studies/` directory is excluded from production grid tarballs. Keep generated study
 outputs outside the checkout or in ignored `studies/fsi/results/`.

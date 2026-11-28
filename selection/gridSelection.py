@@ -17,7 +17,7 @@ def createTarball(outDir):
     # inputs in the release must remain available to production.
     cmd = [
       "tar",
-      "--exclude={}/studies/fsi".format(MacroName),
+      "--exclude={}/studies".format(MacroName),
       "--exclude={}/fsi_*".format(MacroName),
       "--exclude={}/.git".format(MacroName),
       "-czf", outDir,
