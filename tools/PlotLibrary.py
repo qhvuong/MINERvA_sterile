@@ -330,7 +330,7 @@ PLOT_SETTINGS= {
     "Biased Neutrino Energy":
     {
         "name" : "EN4",
-        "title" : "E_{e}+E_{avail} (GeV); Energy_{Estimator} (GeV); NEvents",
+        "title" : "E_{lep}+E_{avail} (GeV); Neutrino Energy Estimator (GeV); NEvents",
         #"binning" : PlotConfig.NEUTRINO_ENERGY_BINNING,
         "binning" : [PlotConfig.NEUTRINO4_EE_BINNING],
         "value_getter" : [lambda event: event.kin_cal.reco_E_lep+event.kin_cal.reco_visE],
