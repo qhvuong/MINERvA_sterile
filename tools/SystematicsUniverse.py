@@ -973,7 +973,7 @@ class CVPythonUniverse():
         weight = self.GetStandardWeightV4p3p0()
 
         # GENIE elastic-FSI bug fix
-        if self.mc_intType == 1:
+        if self.mc_intType in (1, 2, 8):
             weight *= self.GetFSIWeight(1)
 
         return weight
@@ -3194,6 +3194,13 @@ def GetAllSystematicsUniverses(chain,is_data,is_pc =False,exclude=None,playlist=
             #target mass universe
             universes.extend(TargetMassUniverse.GetSystematicsUniverses(chain ))
 
+
+    # Keep CV kinematics and selection for weight-only universes.
+    # Process lateral shifts only after all vertical universes.
+    universes.sort(key=lambda u: (
+        0 if u.ShortName() == "cv" else
+        1 if u.IsVerticalOnly() else 2
+    ))
 
     # Group universes in dict.
     univ_dict = OrderedDict()

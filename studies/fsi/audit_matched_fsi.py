@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Apply today's reco Signal cuts once; compare three FSI scopes on those events.
+"""Apply today's reco Signal cuts once; compare four FSI scopes on those events.
 
 Run from an analysis shell configured for CCNuMu or CCAntiNuMu. This script
 changes tune flags only inside its own process, never in configuration files.
 The all-FSI case is a counterfactual using today's calculator, not a replay of
-historical production. The three output ROOT files share exactly one event set.
+historical production. The four output ROOT files share exactly one event set.
 """
 import argparse
 import csv
@@ -58,7 +58,7 @@ def main():
                  kinematics_cuts=list(CutConfig.KINEMATICS_CUTS),
                  warning='All-FSI uses current code; historical cuts/settings are not reproduced.',
                  event_key='chain_entry within the recorded ordered input files',
-                 POT_normalized=False)
+                 POT_normalized=False, production_scope='intType in (1, 2, 8)')
 
     def save_audit():
         (out / 'audit.json').write_text(json.dumps(audit, indent=2, allow_nan=False) + '\n')
@@ -103,17 +103,17 @@ def main():
         classifier = EventClassifier(classifiers=['Reco', 'Truth'],
                                      use_kin_cuts=True, use_sideband=[])
         u.LoadTools(kin, classifier)
-        cases = ('v430', 'allfsi', 'qeonly')
+        cases = ('v430', 'allfsi', 'qeonly', 'nodis')
         histograms = {case: {} for case in cases}
         totals = defaultdict(lambda: dict(events=0, sum_v430=0., sum_allfsi=0.,
-                                         sum_qeonly=0., fsi_zero=0, fsi_up=0,
+                                         sum_qeonly=0., sum_nodis=0., fsi_zero=0, fsi_up=0,
                                          fsi_down=0, fsi_unity=0))
         selected = qe_selected = 0
         max_production_difference = 0.
         save_audit()
         fields = ['chain_entry', 'truth_class', 'mc_incoming', 'mc_current',
                   'mc_intType', 'mc_targetA', 'true_Enu_GeV', 'EN4_GeV',
-                  'region', 'elastic_factor', 'v430', 'allfsi', 'qeonly',
+                  'region', 'elastic_factor', 'v430', 'allfsi', 'qeonly', 'nodis',
                   'production_v431', 'qeonly_over_v430']
         with gzip.open(out / 'events.csv.gz', 'wt', newline='') as stream:
             writer = csv.DictWriter(stream, fieldnames=fields)
@@ -133,17 +133,18 @@ def main():
                 base = float(u.GetStandardWeightV4p3p0())
                 elastic = float(u.GetFSIWeight(1))
                 weights = dict(v430=base, allfsi=base * elastic,
-                               qeonly=base * (elastic if interaction == 1 else 1.))
+                               qeonly=base * (elastic if interaction == 1 else 1.),
+                               nodis=base * (elastic if interaction in (1, 2, 8) else 1.))
                 # Independent check against the actual installed Python caller.
                 production = float(u.GetWeight(False))
                 if not all(math.isfinite(x) for x in
                            [energy, elastic, production] + list(weights.values())):
                     raise RuntimeError(f'Nonfinite result at entry {entry}')
-                difference = abs(production - weights['qeonly'])
+                difference = abs(production - weights['nodis'])
                 max_production_difference = max(max_production_difference, difference)
-                if not math.isclose(production, weights['qeonly'], rel_tol=1e-10, abs_tol=1e-10):
-                    raise RuntimeError(f'Production V431 is not QE-only at entry {entry}: '
-                                       f'{production} vs {weights["qeonly"]}')
+                if not math.isclose(production, weights['nodis'], rel_tol=1e-10, abs_tol=1e-10):
+                    raise RuntimeError(f'Production V431 is not no-DIS at entry {entry}: '
+                                       f'{production} vs {weights["nodis"]}')
                 selected += 1
                 qe_selected += int(interaction == 1)
                 category = str(classifier.truth_class)
@@ -187,7 +188,8 @@ def main():
             b = values['sum_v430']
             rows.append(dict(region=region, group=group, **values,
                              allfsi_over_v430=values['sum_allfsi'] / b if b else None,
-                             qeonly_over_v430=values['sum_qeonly'] / b if b else None))
+                             qeonly_over_v430=values['sum_qeonly'] / b if b else None,
+                             nodis_over_v430=values['sum_nodis'] / b if b else None))
         if rows:
             with (out / 'summary.csv').open('w', newline='') as stream:
                 writer = csv.DictWriter(stream, fieldnames=list(rows[0]))
