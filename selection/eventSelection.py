@@ -84,7 +84,12 @@ def plotRecoKin(mc, chainwrapper, outfile):
 def plotTruthKin(chainwrapper,outfile):
     kin_cal = KinematicsCalculator(correct_beam_angle=True, correct_MC_energy_scale=False, calc_true = True, calc_reco = False)
     eventClassifier = EventClassifier(classifiers=["Truth"],use_kin_cuts=True, use_sideband=[])
-    universes = GetAllSystematicsUniverses(chainwrapper, False)
+    universes = GetAllSystematicsUniverses(
+        chainwrapper,
+        False,
+        is_pc=AnalysisConfig.is_pc,
+        exclude=AnalysisConfig.exclude_universes,
+    )
     for univ in chain.from_iterable(iter(universes.values())):
         univ.LoadTools(kin_cal,eventClassifier)
     nEvents = chainwrapper.GetEntries()

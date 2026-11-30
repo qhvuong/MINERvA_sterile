@@ -1175,6 +1175,46 @@ PLOT_SETTINGS= {
                           lambda event: event.mc_incomingE/1000], 
         "tags": truth_tags   
     },
+
+    "True Signal True Energy vs L/E": {
+        "name": "ETrue_LE_Inclusive",
+        "title": (
+            "Inclusive CC truth;"
+            "True L/E_{#nu} (km/GeV);"
+            "True E_{#nu} (GeV);Events"
+        ),
+        "binning": [
+            # Fine L/E bins near zero; broader bins at larger L/E.
+            [i / 2000.0 for i in range(201)]
+            + [0.1 + i / 500.0 for i in range(1, 201)]
+            + [0.5 + i / 100.0 for i in range(1, 151)],
+
+            # True neutrino energy: 0–200 GeV.
+            [i / 10.0 for i in range(201)]
+            + [20.0 + i / 2.0 for i in range(1, 161)]
+            + [100.0 + 2.0 * i for i in range(1, 51)],
+        ],
+        "value_getter": [
+            lambda event: (
+                0.9825
+                + event.mc_vtx[2] / 1e6
+                - event.mc_fr_nuParentDecVtx[2] / 1e6
+            ) / (event.mc_incomingE / 1000.0),
+            lambda event: event.mc_incomingE / 1000.0,
+        ],
+        "cuts": [
+            lambda event: event.classifier.is_true_signal,
+            lambda event: event.mc_current == 1,
+            lambda event: SignalDef.IsFiducial(event),
+            lambda event: (
+                math.isfinite(event.mc_incomingE)
+                and event.mc_incomingE > 0
+            ),
+        ],
+        "weight_function": lambda event: 1.0,
+        "tags": {"mc_only", "ignore_selection", "truth_class"},
+    },
+
     "Signal Reco Energy vs L/E":
     {
         "name" : "true_EReco_LE",
