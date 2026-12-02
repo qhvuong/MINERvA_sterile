@@ -28,6 +28,7 @@ FHC_ANALYSIS_POT = 3.331982991676675e20
 _stitch_parser = argparse.ArgumentParser(add_help=False)
 _stitch_parser.add_argument("--hist-config-tag", "--hist_config_tag", default=None)
 _stitch_parser.add_argument("--elastic-era", choices=["LE", "ME", "BOTH"], default=None)
+_stitch_parser.add_argument("--stitched-output", default=None, help="New output ROOT path; refuses overwrite when supplied.")
 _ratio_group = _stitch_parser.add_mutually_exclusive_group()
 _ratio_group.add_argument("--ratio", dest="ratio_mode", action="store_true",
                           help="Stitch CC mu/e ratios plus the standalone CC muon samples.")
@@ -1008,7 +1009,7 @@ def load_jaewon_data_json(path):
     return h_data, cov, config
 
 
-def load_nue_elastic_prediction(era="LE", beam="FHC", sample_name=None):
+def load_nue_elastic_prediction(era="LE", beam="FHC", sample_name=None, compatibility_loe_edges=None):
     """Load a flux-folded prediction, measured spectrum, and L/E templates.
 
     LE: Jaewon's JSON measurement and drawnL_ElepReco_LE_* templates.
@@ -1025,6 +1026,16 @@ def load_nue_elastic_prediction(era="LE", beam="FHC", sample_name=None):
     sample = sample_name or beam.lower() + "_elastic"
     cfg = STITCH_INPUTS[sample]
     edges = JAEWON_ELEP_EDGES
+    flux_model = None
+    if cfg.get("flux_oscillation_model"):
+        from tools.NuEElasticFluxModel import IntegratedFluxModel
+        if cfg.get("electron_resolution_approximation") != "identity":
+            raise ValueError("Flux templates require explicit electron_resolution_approximation=identity")
+        flux_model = IntegratedFluxModel.load(cfg["flux_oscillation_model"])
+        if flux_model.metadata.get("sample") != era + "_" + beam:
+            raise ValueError("Elastic model era/beam does not match stitch sample")
+        print("[INPUT] inclusive flux oscillation model:", cfg["flux_oscillation_model"])
+        print("Electron-energy resolution approximation: identity (no smearing).")
     categories = {
         "nue": "NuEElasticE", "nuebar": "NuEElasticEBar",
         "numu": "NuEElasticMu", "numubar": "NuEElasticMuBar",
@@ -1056,7 +1067,9 @@ def load_nue_elastic_prediction(era="LE", beam="FHC", sample_name=None):
     )
     if prefix not in ("h_nue_elastic_", "h_nue_elastic_reco_"):
         raise ValueError("Unsupported prediction_hist_prefix: " + prefix)
-    if era == "ME" and prefix == "h_nue_elastic_":
+    if flux_model is not None and prefix != "h_nue_elastic_":
+        raise ValueError("Inclusive flux model requires true electron-energy prediction")
+    if era == "ME" and prefix == "h_nue_elastic_" and flux_model is None:
         if cfg.get("allow_truth_prediction") is not True:
             raise RuntimeError(
                 "ME h_nue_elastic_* are truth-energy predictions. "
@@ -1135,33 +1148,53 @@ def load_nue_elastic_prediction(era="LE", beam="FHC", sample_name=None):
         raise_on_failure=True,
     )
 
-    template_file = open_input(stitch_path(sample, "prediction_template_2d"))
-    templates = {}
-    try:
-        template_prefix = "drawnL_ElepReco_LE_" if era == "LE" else "ElepReco_LE_"
-        for flavor, category in categories.items():
-            raw = get_hist_checked(
-                template_file, [template_prefix + category],
-                sample + "_template_" + flavor + "_raw",
-            )
-            if raw.GetDimension() != 2:
-                raise RuntimeError(raw.GetName() + " is not two-dimensional")
-            # Oscillation templates use CV shapes only. Do not retain unscaled
-            # MnvH2D universe bands while normalizing its CV slices.
-            if hasattr(raw, "GetCVHistoWithStatError"):
-                raw = raw.GetCVHistoWithStatError()
-                raw.SetDirectory(0)
-            check_2d_reco_edges(raw, edges, sample + "_" + flavor, reco_axis="y")
-            templates[flavor] = normalize_template_reco_slices(
-                raw, prediction[flavor], sample + "_template_" + flavor,
-                reco_axis="y",
-            )
-            check_template_projection(
-                templates[flavor], prediction[flavor],
-                sample + "_" + flavor, reco_axis="y",
-            )
-    finally:
-        template_file.Close()
+    if flux_model is not None:
+        from tools.NuEElasticFluxModel import compatibility_templates, validate_model_histogram
+        flux_model = flux_model.scaled(prediction_scale)
+        validate_model_histogram(flux_model, h_mc)
+        # Validate flavor identity as well as the total, including universe pairing.
+        _, flavor_cv = flux_model.predict()
+        _, flavor_u = flux_model.predict(universes=True)
+        for flavor, hist in prediction.items():
+            final = "e" if flavor.startswith("nue") else "mu"
+            component = flavor + "_to_" + final + ("bar" if flavor.endswith("bar") else "")
+            np.testing.assert_allclose(
+                [hist.GetBinContent(i) for i in range(1, hist.GetNbinsX()+1)],
+                flavor_cv[component], rtol=1e-10, atol=1e-9)
+            band = hist.GetVertErrorBand("Flux")
+            np.testing.assert_allclose(
+                [[band.GetHist(u).GetBinContent(i) for i in range(1, hist.GetNbinsX()+1)]
+                 for u in range(band.GetNHists())],
+                flavor_u[component], rtol=1e-10, atol=1e-9)
+        templates = compatibility_templates(flux_model, prediction, compatibility_loe_edges, sample)
+    else:
+        template_file = open_input(stitch_path(sample, "prediction_template_2d"))
+        templates = {}
+        try:
+            template_prefix = "drawnL_ElepReco_LE_" if era == "LE" else "ElepReco_LE_"
+            for flavor, category in categories.items():
+                raw = get_hist_checked(
+                    template_file, [template_prefix + category],
+                    sample + "_template_" + flavor + "_raw",
+                )
+                if raw.GetDimension() != 2:
+                    raise RuntimeError(raw.GetName() + " is not two-dimensional")
+                # Oscillation templates use CV shapes only. Do not retain unscaled
+                # MnvH2D universe bands while normalizing its CV slices.
+                if hasattr(raw, "GetCVHistoWithStatError"):
+                    raw = raw.GetCVHistoWithStatError()
+                    raw.SetDirectory(0)
+                check_2d_reco_edges(raw, edges, sample + "_" + flavor, reco_axis="y")
+                templates[flavor] = normalize_template_reco_slices(
+                    raw, prediction[flavor], sample + "_template_" + flavor,
+                    reco_axis="y",
+                )
+                check_template_projection(
+                    templates[flavor], prediction[flavor],
+                    sample + "_" + flavor, reco_axis="y",
+                )
+        finally:
+            template_file.Close()
 
     def combine(first, second, name):
         hist = first.Clone(name)
@@ -1187,7 +1220,7 @@ def load_nue_elastic_prediction(era="LE", beam="FHC", sample_name=None):
     return dict(
         mc=h_mc, data=h_data, electron=electron, muon=muon,
         template_electron=template_electron, template_muon=template_muon,
-        cov=cov, joint_cov=joint_cov, data_scale=data_scale,
+        cov=cov, joint_cov=joint_cov, data_scale=data_scale, flux_model=flux_model,
         **prediction,
         **{"template_" + flavor: hist for flavor, hist in templates.items()}
     )
@@ -1844,6 +1877,12 @@ if __name__ == "__main__":
         hist_config_tag,
     )
 
+    if _stitch_args.stitched_output:
+        OUTROOT = os.path.abspath(_stitch_args.stitched_output)
+        if os.path.exists(OUTROOT):
+            raise FileExistsError("Refusing to overwrite " + OUTROOT)
+        os.makedirs(os.path.dirname(OUTROOT), exist_ok=True)
+
     print("hist_config_tag =", hist_config_tag)
     print("hist_config_out =", hist_config_out)
     print("OUTROOT         =", OUTROOT)
@@ -1885,7 +1924,10 @@ if __name__ == "__main__":
             "in tools/StitchedHistogram.py."
         )
     elastic_samples = {
-        name: load_nue_elastic_prediction(era, beam, sample_name=name)
+        name: load_nue_elastic_prediction(
+            era, beam, sample_name=name,
+            compatibility_loe_edges=[fhc_ccnumu["template_numu"].GetXaxis().GetBinLowEdge(i)
+                for i in range(1, fhc_ccnumu["template_numu"].GetNbinsX()+2)])
         for name, era, beam in elastic_specs
     }
 
@@ -1951,6 +1993,9 @@ if __name__ == "__main__":
             numu=payload["template_muon"],
             swap=payload["template_muon"],
         )
+
+        if payload.get("flux_model") is not None:
+            sample_histogram.AddElasticFluxModel(sample, payload["flux_model"])
 
     # Add CC templates before making ratios / copying.
     sample_histogram.AddTemplates(
@@ -2146,4 +2191,5 @@ if __name__ == "__main__":
     # stitched.mc_hist.Draw("HIST")
     # stitched.data_hist.Draw("E1 SAME")
     # c.Print("stitched_{}.png".format(hist_config_tag))
+
 

@@ -37,7 +37,10 @@ errorbandDict = { #keys are the errorbands that need to be renamed, values are w
         }
 sample_pdgs = ["numu","nue","anumu","anue"]
 
-class StitchedHistogram:
+from tools.NuEElasticFluxModel import ElasticFluxMixin
+
+
+class StitchedHistogram(ElasticFluxMixin):
     ME_ELASTIC_JOINT_COVARIANCE_SUPPORTED = True
 
     def __init__(self,name,dirty=False,*,include_shared_ratio_stats=False):
@@ -70,6 +73,8 @@ class StitchedHistogram:
         self.ratio_ids = {}
 
         self.nueel_flavors = {}
+        self.elastic_flux_models = {}
+        self._elastic_flux_bins = {}
 
         self.nue_templates = {}
         self.numu_templates = {}
@@ -1317,6 +1322,7 @@ class StitchedHistogram:
             cov.Write("{}_paper_covariance_matrix".format(name), ROOT.TObject.kOverwrite)
 
         self.WriteJointStatistics()
+        self.WriteElasticFluxModels()
 
         f.Close()
 
@@ -1533,6 +1539,7 @@ class StitchedHistogram:
 
         self.LoadExternalCovariances(f)
         self.LoadJointStatistics(f)
+        self.LoadElasticFluxModels(f)
         # Do not close f before cloning if ROOT owns the objects.
         # Better: clone everything loaded from file before closing.
         # But if your old code worked with f.Close(), leave this for now.
@@ -2480,10 +2487,13 @@ class StitchedHistogram:
         if nutau.Integral() > 0:
             osc.Add(nutau)
 
+        self.ApplyElasticFluxOscillation(osc, m, U_e4, U_mu4, U_tau4)
         self.SetOscHistogram(osc)
 
 
     def OscillateSubHistogram(self,name,m,U_e4,U_mu4,U_tau4):
+        if name in self.elastic_flux_models:
+            return self.OscillateElasticFluxSubHistogram(name, m, U_e4, U_mu4, U_tau4)
         # elastic_id is 1 only for the nueel samples
         # ratio_id is 1 only for the ratio samples
         # if 0 is False, if 1 is True
@@ -2646,3 +2656,4 @@ class StitchedHistogram:
             print("No self added for {}".format(name))
 
         return(oscHists,total)
+
