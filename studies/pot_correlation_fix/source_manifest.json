@@ -1,0 +1,21 @@
+{
+  "base": "Quinn snapshot from ryan_flux_source_review_20261203.zip; not a live checkout",
+  "sha256": {
+    "compute_flux.py": "55207392bdc957dde8c31171702669f64b2e3f9d09b7a20ba5c0d1ae98586946",
+    "FluxCalculatorLoop.cxx": "2387b81eb4e9fdcb656f8196573d22fa6d36c52ea935dab49cf6dc6bf3225220",
+    "FluxCalculatorLoop.h": "34759936e4d1a695c4743926df125df44bc63a8232d7905375fd8a8872261f7f"
+  },
+  "offsets_unchanged": {
+    "LE_FHC": 509,
+    "LE_RHC": 811,
+    "ME_FHC": 0,
+    "ME_RHC": 677
+  },
+  "tests": "ROOT/ACLiC compilation and actual production comparison must run on GPVM",
+  "kit_revision": 5,
+  "default_test": "one input file; freshly generated matched baseline/fixed",
+  "branch_io": "explicit enable/checked bind; reset addresses at entry/exit; initialized buffers; forced ACLiC rebuild",
+  "histogram_ownership": "TH1.AddDirectory(False); input graph remains file-owned; GPVM cleanup check pending",
+  "flat_generator_sha": "34d15057cfc09ec5efa622ade2215aa7a7de3274",
+  "flat_merger_sha": "923e47edea50343e6e8359fd437094df9335fa6c"
+}

@@ -1,0 +1,22 @@
+{
+  "ryan_gridFlux": {
+    "url": "https://github.com/rhowell42/CC-NuE-XSec/blob/main/flux_studies/gridFlux.py",
+    "sha": "df4dfda2c8caeab325c704f6ab9a56b7fe235905"
+  },
+  "ryan_launcher": {
+    "url": "https://github.com/rhowell42/CC-NuE-XSec/blob/main/flux_studies/run_compute_flux.sh",
+    "sha": "0cec46f9760df9513da75e2f6fecd5e38c19fd3d"
+  },
+  "quinn_setup": {
+    "url": "https://github.com/qhvuong/MINERvA_sterile/blob/main/setup.sh",
+    "sha": "59a7d6d02f724be3021bd826d5a3b68c435b0b8d"
+  },
+  "flat_generator": {
+    "url": "https://github.com/qhvuong/MINERvA_sterile/blob/main/flux_studies/independent_studies/make_flat_beamfocus_weights.py",
+    "sha": "34d15057cfc09ec5efa622ade2215aa7a7de3274"
+  },
+  "flat_merger": {
+    "url": "https://github.com/qhvuong/MINERvA_sterile/blob/main/flux_studies/independent_studies/merge_flat_beamfocus_accumulators.py",
+    "sha": "923e47edea50343e6e8359fd437094df9335fa6c"
+  }
+}
