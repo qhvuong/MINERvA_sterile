@@ -65,21 +65,21 @@ for name in 1A 1B 1C 1D 1E 1F 1G 1L 1M 1N 1O 1P; do
   "${cmd[@]}"
 done
 
-for name in 1A 1B 1C 1D 1E 1F 1G 1L 1M 1N 1O 1P; do
-# for name in 1N; do
-  cmd=(
-    python selection/gridSelection.py
-    --playlist me${name}_p8
-    "${COMMON_ARGS[@]}"
-    --count 20
-    --data_only
-  )
+# for name in 1A 1B 1C 1D 1E 1F 1G 1L 1M 1N 1O 1P; do
+# # for name in 1N; do
+#   cmd=(
+#     python selection/gridSelection.py
+#     --playlist me${name}_p8
+#     "${COMMON_ARGS[@]}"
+#     --count 20
+#     --data_only
+#   )
 
-  echo "--------------------------------------------------"
-  echo "Running command:"
-  printf ' %q' "${cmd[@]}"
-  echo
-  echo "--------------------------------------------------"
+#   echo "--------------------------------------------------"
+#   echo "Running command:"
+#   printf ' %q' "${cmd[@]}"
+#   echo
+#   echo "--------------------------------------------------"
 
-  "${cmd[@]}"
-done
+#   "${cmd[@]}"
+# done

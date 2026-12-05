@@ -61,7 +61,10 @@ def GetStitchedSampleLayout(hist_config):
     import json
 
     SAMPLE_LABELS = {
-        "fhc_elastic": "#nue^{-} #rightarrow #nue^{-}",
+        "fhc_elastic": "#nu+e (FHC)",
+        "rhc_elastic": "#nu+e (RHC)",
+        "fhc_elastic_me": "#nu+e (ME FHC)",
+        "rhc_elastic_me": "#nu+e (ME RHC)",
 
         "fhc_nue_selection": "CC #nu_{e}",
         "rhc_nue_selection": "CC #bar{#nu}_{e}",
@@ -75,6 +78,9 @@ def GetStitchedSampleLayout(hist_config):
 
     with open(hist_config, "r") as f:
         cfg = json.load(f)
+
+    if "fhc_elastic_me" in cfg:
+        SAMPLE_LABELS["fhc_elastic"] = "#nu+e (LE FHC)"
 
     layout = []
 
@@ -268,7 +274,7 @@ def DrawStitchedEnergyAxes(
         end = sample["end"]
         n_bins = end - start + 1
 
-        if sample["name"] == "fhc_elastic":
+        if sample["name"] in ("fhc_elastic", "rhc_elastic", "fhc_elastic_me", "rhc_elastic_me"):
             edges = NUEEL_EDGES
             labels = nueel_labels
             # axis_title = "E_{l} [GeV]"

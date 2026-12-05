@@ -6,6 +6,7 @@ Uses the production OscillationFitter.DoFit search; --k selects retained modes.
 """
 import argparse
 import csv
+import json
 import math
 import os
 from pathlib import Path
@@ -90,6 +91,54 @@ class RetainedModeFluxPrior:
         return residual_chi2+penalty, residual_chi2, penalty, shift
 
 
+def physical_objective(x, evaluate):
+    """Reject infeasible optimizer probes before evaluating oscillations.
+
+    Same finite penalty as the validated matched-fit runner. Parameter bounds
+    and the production multistart search remain in OscillationFitter.DoFit.
+    """
+    x = np.asarray(x, dtype=float)
+    if x.shape != (4,) or not np.isfinite(x).all():
+        return 1e12
+    violation = (max(0., -float(x[0])) + float(np.maximum(-x[1:], 0).sum())
+                 + max(0., float(x[1:].sum() - 1.)))
+    if violation > 1e-12:
+        return 1e12 + 1e8 * violation
+    return float(evaluate(x))
+
+
+def validate_matched_report(reference, rootfile, prior, data, mc, predict):
+    """Re-evaluate null and both saved optima through the main fit objective."""
+    if reference.get("status") != "passed":
+        raise ValueError("Matched reference is not complete")
+    candidates = [case for case in ("old", "new")
+                  if Path(reference[case + "_root"]).resolve() == Path(rootfile).resolve()]
+    if len(candidates) != 1:
+        raise ValueError("--root-file must match exactly one input path in the matched report")
+    case = candidates[0]
+    saved = reference["fits"][case]
+    np.testing.assert_allclose(data, saved["data"], rtol=1e-10, atol=1e-9)
+    np.testing.assert_allclose(mc, saved["null"], rtol=1e-10, atol=1e-9)
+    results = {}
+    checks = [("null", mc, reference["chi2_null"])]
+    for label in ("old", "new"):
+        p = reference["fits"][label]["parameters"]
+        pred = predict(p["dm2"], p["ue4_sq"], p["umu4_sq"], p["utau4_sq"])
+        checks.append((label + "_best", pred,
+                       reference["cross_evaluation"][label + "_best"][case]["chi2"]))
+        if label == case:
+            np.testing.assert_allclose(pred, saved["best_unprofiled"], rtol=1e-9, atol=1e-7)
+    for label, pred, expected in checks:
+        score, residual, penalty, shift = prior.evaluate(data - pred)
+        np.testing.assert_allclose(score, expected, rtol=1e-9, atol=1e-7,
+                                   err_msg="Main fit disagrees with matched report: " + label)
+        results[label] = dict(chi2=float(score), expected=float(expected),
+                             residual_chi2=float(residual), pull_penalty=float(penalty))
+        if label == case + "_best":
+            np.testing.assert_allclose(pred + shift, saved["best_profiled"], rtol=1e-9, atol=1e-7)
+    return dict(status="passed", case=case, checks=results)
+
+
 def vector(hist):
     return np.array([hist.GetBinContent(i) for i in range(1, hist.GetNbinsX()+1)])
 
@@ -124,15 +173,27 @@ def main():
                         help="Plot output directory (default: oscillations/plots)")
     parser.add_argument("--ntuple-tag", default="MAD", help="Label/prefix for post-fit plots")
     parser.add_argument("--no-plots", action="store_true", help="Skip automatic post-fit plotting")
+    parser.add_argument("--root-file", type=Path,
+                        help="Explicit stitched ROOT path; defaults to the existing tag-derived path")
+    parser.add_argument("--hist-config", type=Path,
+                        help="Explicit histogram configuration; defaults to HIST_CONFIG_<tag>.json")
+    parser.add_argument("--seed", type=int,
+                        help="Optional NumPy seed for the production fit search")
+    parser.add_argument("--validate-against", type=Path,
+                        help="Completed matched_fit_results.json: check null and both optima before fitting")
+    parser.add_argument("--validate-only", action="store_true",
+                        help="Run --validate-against checks without repeating the fit")
     args = parser.parse_args()
+    if args.validate_only and args.validate_against is None:
+        parser.error("--validate-only requires --validate-against")
     if args.k is not None and args.k < 0:
         parser.error("--k must be nonnegative")
     if not math.isfinite(args.flux_scale) or args.flux_scale <= 0:
         parser.error("--flux-scale must be positive and finite")
     osc = Path(__file__).resolve().parent
     tag = args.hist_config_tag
-    cfg = osc / f"HIST_CONFIG_{tag}.json"
-    rootfile = osc / "rootfiles" / f"NuE_stitched_hists_{tag}.root"
+    cfg = args.hist_config or osc / f"HIST_CONFIG_{tag}.json"
+    rootfile = args.root_file or osc / "rootfiles" / f"NuE_stitched_hists_{tag}.root"
     for path in (cfg, rootfile):
         if not path.is_file():
             parser.error(f"Missing {path}")
@@ -210,13 +271,39 @@ def main():
 
     class NormalizedFitter(OscillationFitter):
         def CalChi2(self, x):
-            pred = prediction(100.0*x[0], *x[1:])
-            return prior.evaluate(d-pred)[0]
+            return physical_objective(x, lambda xx:
+                prior.evaluate(d-prediction(100.0*xx[0], *xx[1:]))[0])
 
     np.testing.assert_allclose(prediction(0., 0., 0., 0.), m, rtol=1e-7, atol=1e-8)
     null = report("Null", m)
+    if args.validate_against:
+        check = validate_matched_report(json.loads(args.validate_against.read_text()),
+                                        rootfile, prior, d, m, prediction)
+        validation_dir = args.plots_dir or osc / "plots"
+        validation_dir.mkdir(parents=True, exist_ok=True)
+        check_path = validation_dir / f"{tag}_main_validation.json"
+        check_path.write_text(json.dumps(check, indent=2, allow_nan=False) + "\n")
+        print("PASS main fitter vs matched report:", check_path)
+        if args.validate_only:
+            return
+
+    def snapshot(pred):
+        total, residual, penalty, shift = prior.evaluate(d-pred)
+        return dict(chi2=float(total), residual_chi2=float(residual),
+                    pull_penalty=float(penalty), prediction=pred.tolist(),
+                    flux_correction=shift.tolist(), profiled=(pred+shift).tolist())
+
+    def saved_inputs():
+        return dict(root_file=str(rootfile.resolve()), hist_config=str(cfg.resolve()),
+                    hist_config_contents=json.loads(cfg.read_text()), seed=args.seed,
+                    data=d.tolist(),
+                    data_bin_errors=[float(dh.GetBinError(i)) for i in range(1, len(d)+1)],
+                    nonflux_residual_covariance=np.asarray(C).tolist(),
+                    elastic_flux_samples=list(getattr(h, "elastic_flux_models", {})),
+                    null=snapshot(m),
+                    error_note="Histogram data-bin errors; covariance is for residuals, not a post-fit model band.")
+
     if args.null_only:
-        import json
         plots_dir = args.plots_dir if args.plots_dir is not None else osc / "plots"
         plots_dir.mkdir(parents=True, exist_ok=True)
         mode_tag = "ratios_dropped" if args.exclude_ratios_from_profiling else "all_bins"
@@ -230,7 +317,7 @@ def main():
             for i, values in enumerate(zip(d, m, shift, m+shift), 1):
                 writer.writerow((i, *values))
         result_path = plots_dir / f"{stem}.json"
-        result_path.write_text(json.dumps(dict(hist_config_tag=tag, k=prior.K,
+        result_path.write_text(json.dumps(dict(**saved_inputs(), hist_config_tag=tag, k=prior.K,
             full_rank=prior.full_K, flux_source=args.flux_source, flux_scale=scale,
             n_universes=prior.n_universes, n_profile_bins=len(profile_bins),
             n_score_bins=len(d), exclude_ratios_from_profiling=args.exclude_ratios_from_profiling,
@@ -243,9 +330,12 @@ def main():
                 f"{tag}_{mode_tag}_null", args.ntuple_tag, args.flux_source, scale,
                 null_only=True)
         return
+    prediction(0., 0., 0., 0.)
     fitter = NormalizedFitter(h, exclude="", marginalize_flux=False, hist_config=str(cfg))
     # CalChi2 above supplies the normalized profiling objective for every
     # optimizer step; DoFit only provides the production multistart search.
+    if args.seed is not None:
+        np.random.seed(args.seed)
     fit_score, params = fitter.DoFit()
     point = [params[key] for key in ("m", "ue4", "umu4", "utau4")]
     best_pred = prediction(*point)
@@ -270,9 +360,8 @@ def main():
             for i, values in enumerate(zip(d, m, best_pred, null_shift, best_shift,
                                            m + null_shift, best_pred + best_shift), 1):
                 writer.writerow((i, *values))
-    import json
     result_path = plots_dir / f"{output_stem}_fit.json"
-    result_path.write_text(json.dumps(dict(hist_config_tag=tag, k=prior.K,
+    result_path.write_text(json.dumps(dict(**saved_inputs(), best=snapshot(best_pred), hist_config_tag=tag, k=prior.K,
         full_rank=prior.full_K, flux_source=args.flux_source, flux_scale=scale,
         n_universes=prior.n_universes, n_profile_bins=len(profile_bins),
         n_score_bins=len(d), exclude_ratios_from_profiling=args.exclude_ratios_from_profiling,

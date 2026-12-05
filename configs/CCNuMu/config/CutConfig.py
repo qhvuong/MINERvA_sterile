@@ -87,9 +87,9 @@ SAMPLE_CUTS = {
         "Neutrino Helicity",
         # "MuonCurvature",
 
-        "Etheta",
-        "Eavail",
-        "Pt",
+        # "Etheta",
+        # "Eavail",
+        # "Pt",
 
 
 

@@ -44,8 +44,12 @@ def PlotNormalizedFluxPrior(histogram, prior, data, null_pred, best_pred, params
     output_dir.mkdir(parents=True, exist_ok=True)
     values = fit_plot_values(prior, data, null_pred, best_pred)
     layout = GetStitchedSampleLayout(str(hist_config))
-    template = histogram.GetMCHistogram().GetCVHistoWithStatError()
-    data_hist = histogram.GetDataHistogram().GetCVHistoWithStatError()
+    # Keep the parent clones alive while deriving/using ROOT histograms.
+    mc_parent = histogram.GetMCHistogram()
+    data_parent = histogram.GetDataHistogram()
+    template = mc_parent.GetCVHistoWithStatError()
+    template.SetDirectory(0)
+    data_hist = data_parent.GetCVHistoWithStatError()
     data_hist.SetDirectory(0)
     data_hist.SetName("normalized_prior_plot_data")
     data_hist.SetTitle("")
@@ -116,7 +120,7 @@ def PlotNormalizedFluxPrior(histogram, prior, data, null_pred, best_pred, params
         prof_best.Draw("HIST SAME")
     data_hist.Draw("E1 SAME")
     # Hold all drawn ROOT objects until SaveAs completes.
-    objects = [template, data_hist, raw, prof_null, prof_best, top, bottom]
+    objects = [mc_parent, data_parent, template, data_hist, raw, prof_null, prof_best, top, bottom]
     objects += DrawStitchedSampleLayout(top, raw, layout)
     # Keep the shared sample mapping, but give this plot larger header labels.
     xaxis = raw.GetXaxis()
@@ -212,6 +216,10 @@ def PlotNormalizedFluxPrior(histogram, prior, data, null_pred, best_pred, params
     canvas.SaveAs(str(path))
     if not path.is_file() or path.stat().st_size == 0:
         raise RuntimeError(f"ROOT did not create the plot: {path}")
+    pdf_path = path.with_suffix(".pdf")
+    canvas.SaveAs(str(pdf_path))
+    if not pdf_path.is_file() or pdf_path.stat().st_size == 0:
+        raise RuntimeError(f"ROOT did not create the PDF: {pdf_path}")
     canvas.Close()
     print(f"Saved normalized-prior fit plot: {path}")
     return path

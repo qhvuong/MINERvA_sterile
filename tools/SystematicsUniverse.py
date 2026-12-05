@@ -30,8 +30,8 @@ M_e_sqr = M_e**2
 M_mu_sqr = M_mu**2
 
 USE_MNVTUNE_V1 = False
-USE_MNVTUNE_V4P3P0 = False
-USE_MNVTUNE_V4P3P1 = True
+USE_MNVTUNE_V4P3P0 = True
+USE_MNVTUNE_V4P3P1 = False
 USE_MNVTUNE_V4P4P1 = False
 
 
@@ -973,8 +973,12 @@ class CVPythonUniverse():
         weight = self.GetStandardWeightV4p3p0()
 
         # GENIE elastic-FSI bug fix
-        if self.mc_intType in (1, 2, 8):
-            weight *= self.GetFSIWeight(1)
+        # OLD FSI IMPLEMENTATION
+        weight *= self.GetFSIWeight(1)
+
+        # # CORRECT FSI IMPLEMENTATION
+        # if self.mc_intType in (1, 2, 8):
+        #     weight *= self.GetFSIWeight(1)
 
         return weight
 
