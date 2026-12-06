@@ -23,3 +23,6 @@ runningNotes/
 /studies/fsi/**/*.zip
 /studies/fsi/**/*.diff
 /studies/fsi/**/calculator_clone.C
+
+# Generated flux-calculator build files
+/flux_studies/pot_correlation_fix/build_pot_fixed/

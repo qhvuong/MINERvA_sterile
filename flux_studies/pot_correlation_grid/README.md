@@ -1,6 +1,6 @@
 # POT-fixed flux grid pilot
 
-Uses our tested calculator from `studies/pot_correlation_fix` and Ryan's
+Uses our tested calculator from `flux_studies/pot_correlation_fix` and Ryan's
 EL9/Spack/jobsub staging method. No production script is replaced and the
 preparer NEVER calls jobsub_submit. It creates a reviewable manifest,
 wrapper, shared runtime tarball and submit.sh.
@@ -43,14 +43,14 @@ LE1 job can continue without duplicate full production.
 ## Prepare a four-job, one-file pilot on GPVM
 
 Unpack this kit under `$CCNUEROOT/studies`; keep the latest tested
-`studies/pot_correlation_fix` alongside it. Source your normal analysis setup.
+`flux_studies/pot_correlation_fix` alongside it. Source your normal analysis setup.
 
 ```bash
 cd "$CCNUEROOT"
-python -m unittest discover -s studies/pot_correlation_grid -p 'test_*.py' -v
+python -m unittest discover -s flux_studies/pot_correlation_grid -p 'test_*.py' -v
 
 POT_GRID_TAG=potflux_pilot_$(date +%Y%m%d_%H%M%S)
-python studies/pot_correlation_grid/prepare_grid.py \
+python flux_studies/pot_correlation_grid/prepare_grid.py \
   --repo "$CCNUEROOT" \
   --prefix /exp/minerva/app/users/qvuong/MAT_AL9/opt \
   --work-dir "$CCNUEROOT/grid_wrappers/$POT_GRID_TAG" \

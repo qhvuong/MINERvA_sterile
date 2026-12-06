@@ -61,8 +61,8 @@ tested on GPVM; ROOT is unavailable in the authoring environment.
 Run in a normal configured analysis shell:
 
 ```bash
-python -m unittest discover -s studies/pot_correlation_fix -p 'test_*.py' -v
-bash studies/pot_correlation_fix/run_le_numu_test.sh \
+python -m unittest discover -s flux_studies/pot_correlation_fix -p 'test_*.py' -v
+bash flux_studies/pot_correlation_fix/run_le_numu_test.sh \
   /exp/minerva/data/users/qvuong/flux_studies/pot_correlation_1file_v1 LE1 1
 ```
 

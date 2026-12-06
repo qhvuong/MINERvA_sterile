@@ -48,7 +48,7 @@ def main():
     ap.add_argument('--repo', type=Path, required=True)
     ap.add_argument('--prefix', type=Path, required=True, help='Installed opt prefix')
     ap.add_argument('--calculator-kit', type=Path,
-                    help='Default: repo/studies/pot_correlation_fix')
+                    help='Default: repo/flux_studies/pot_correlation_fix')
     ap.add_argument('--plotutils-python-dir', type=Path,
                     help='PlotUtils directory containing __init__.py and LoadPlotUtilsLib.py; auto-detected by default')
     ap.add_argument('--work-dir', type=Path, required=True, help='New local preparation directory')
@@ -68,7 +68,7 @@ def main():
     if a.memory_mb < 1 or a.hours < 1:
         ap.error('Memory and lifetime must be positive')
     repo, prefix = a.repo.resolve(), a.prefix.resolve()
-    kit = (a.calculator_kit or repo/'studies/pot_correlation_fix').resolve()
+    kit = (a.calculator_kit or repo/'flux_studies/pot_correlation_fix').resolve()
     plotutils_python = locate_plotutils(a.plotutils_python_dir,
         [repo.parent/'MAT/python', prefix/'lib/python', prefix/'python'])
     print('PlotUtils Python package:', plotutils_python, flush=True)
