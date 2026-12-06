@@ -315,50 +315,6 @@ def _get_trueEL_hist(path, hname="ETrue_Length_CCNuE"):
         _trueEL_cache[key] = (f, h)
     return _trueEL_cache[key][1]
 
-# def GetNeutrinoTravelledLength(enu_gev, pdg,
-#                           nue_file="/exp/minerva/data/users/qvuong/nu_e/kin_dist_mcleFHC_CCnue_trueEL_fullStatsFluxes_MAD.root",
-#                           numu_file="/exp/minerva/data/users/qvuong/nu_mu/kin_dist_mcleFHC_CCnumu_trueEL_fullStatsFluxes_MAD.root",
-#                           nue_hname="ETrue_Length_CCNuE",
-#                           numu_hname="ETrue_Length_CCNuMu"):
-#     """
-#     Return a sampled true L for a neutrino with true energy enu_gev and species pdg.
-
-#     Uses:
-#       - nue template file/hist for |pdg| == 12
-#       - numu template file/hist for |pdg| == 14
-
-#     Sampling is done from the true-L distribution in the corresponding true-E slice.
-#     """
-
-#     apdg = abs(int(pdg))
-#     if apdg == 12:
-#         h2 = _get_trueEL_hist(nue_file, nue_hname)
-#     elif apdg == 14:
-#         h2 = _get_trueEL_hist(numu_file, numu_hname)
-#     else:
-#         raise ValueError(f"Unsupported PDG for GetNeutrinoTravelledLength: {pdg}")
-
-#     by = h2.GetYaxis().FindBin(enu_gev)
-#     by = max(1, min(by, h2.GetNbinsY()))
-
-#     hL = h2.ProjectionX(f"hL_tmp_{apdg}_{by}_{ROOT.TUUID().AsString()}", by, by)
-#     hL.SetDirectory(0)
-
-#     if hL.Integral() <= 0:
-#         by1 = max(1, by - 1)
-#         by2 = min(h2.GetNbinsY(), by + 1)
-#         hL = h2.ProjectionX(f"hL_tmp_wide_{apdg}_{by1}_{by2}_{ROOT.TUUID().AsString()}", by1, by2)
-#         hL.SetDirectory(0)
-
-#     if hL.Integral() <= 0:
-#         hL = h2.ProjectionX(f"hL_tmp_all_{apdg}_{ROOT.TUUID().AsString()}", 1, h2.GetNbinsY())
-#         hL.SetDirectory(0)
-
-#     if hL.Integral() <= 0:
-#         raise RuntimeError(f"No valid L distribution found for pdg={pdg}, Enu={enu_gev}")
-
-#     return hL.GetRandom()
-
 def GetNeutrinoTravelledLengthPDF(
     enu_gev,
     pdg,
@@ -699,7 +655,7 @@ class CVPythonUniverse():
         # use unity for this component only; do not discard the event.
         w_2p2h = 1.0
 
-        if self.mc_intType == 8 and self.mc_targetZ >= 2:
+        if self._low_recoil_2p2h_applies():
 
             q0 = self.Getq0True() * 1e-3
             q3 = self.Getq3True() * 1e-3
@@ -762,6 +718,10 @@ class CVPythonUniverse():
             weight *= 1.4368 # diffractive coherent reweight from Aaron Mislivec
 
         return weight
+
+    def _low_recoil_2p2h_applies(self):
+        # Nominal low-recoil correction: MEC on nuclear targets only.
+        return self.mc_intType == 8 and self.mc_targetZ >= 2
 
     def GetStandardWeightV4p3p0(self):
         """
@@ -866,7 +826,7 @@ class CVPythonUniverse():
         # use unity for this component only; do not discard the event.
         w_2p2h = 1.0
 
-        if self.mc_intType == 8 and self.mc_targetZ >= 2:
+        if self._low_recoil_2p2h_applies():
 
             q0 = self.Getq0True() * 1e-3
             q3 = self.Getq3True() * 1e-3
@@ -1008,11 +968,12 @@ class CVPythonUniverse():
         # Switches configured in GetAllSystematicsUniverses().
         weight *= self.GetGenieWeight()
 
-        # --------------------------------------------------
-        # GENIE elastic-FSI bug fix
-        # iWeight=1: elastic correction only
-        # --------------------------------------------------
-        if V4P4P1_ADD_ELASTIC_FSI:
+        # # GENIE elastic-FSI bug fix
+        # # OLD FSI IMPLEMENTATION
+        # weight *= self.GetFSIWeight(1)
+
+        # CORRECT FSI IMPLEMENTATION
+        if self.mc_intType in (1, 2, 8):
             weight *= self.GetFSIWeight(1)
 
         # --------------------------------------------------
@@ -1090,7 +1051,7 @@ class CVPythonUniverse():
         # use unity for this component only; do not discard the event.
         w_2p2h = 1.0
 
-        if self.mc_intType == 8 and self.mc_targetZ >= 2:
+        if self._low_recoil_2p2h_applies():
 
             q0 = self.Getq0True() * 1e-3
             q3 = self.Getq3True() * 1e-3
@@ -1264,7 +1225,7 @@ class CVPythonUniverse():
         # use unity for this component only; do not discard the event.
         w_2p2h = 1.0
 
-        if self.mc_intType == 8 and self.mc_targetZ >= 2:
+        if self._low_recoil_2p2h_applies():
 
             q0 = self.Getq0True() * 1e-3
             q3 = self.Getq3True() * 1e-3
@@ -2373,6 +2334,15 @@ class GenieMvResUniverse(ROOT.PlotUtils.GenieMvResUniverse(ROOT.PythonMinervaUni
 # class MinosUniverse(ROOT.PlotUtils.GenieUniverse(ROOT.PythonMinervaUniverse), CVPythonUniverse):
 
 class Universe2p2h(ROOT.PlotUtils.Universe2p2h(ROOT.PythonMinervaUniverse), CVPythonUniverse):
+    def _low_recoil_2p2h_applies(self):
+        # MAT variation 3 enhances QE instead of MEC. Variations 1/2
+        # enhance selected MEC pairs. Keep hydrogen excluded in both.
+        if self.mc_targetZ < 2:
+            return False
+        if self.universe_number == 3:
+            return self.mc_intType == 1
+        return self.universe_number in (0, 1, 2) and self.mc_intType == 8
+
     def __init__(self,chain,universe_number):
         super(Universe2p2h,self).__init__(chain,1,universe_number)
         super(ROOT.PlotUtils.Universe2p2h(ROOT.PythonMinervaUniverse),self).InitWithoutSuper(chain,1)
