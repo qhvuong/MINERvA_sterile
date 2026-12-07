@@ -65,20 +65,20 @@ for name in 5 5_2p2h; do
   "${cmd[@]}"
 done
 
-for name in 5; do
-  cmd=(
-    python selection/gridSelection.py
-    --playlist le${name}_p8
-    "${COMMON_ARGS[@]}"
-    --count 20
-    --data_only
-  )
+# for name in 5; do
+#   cmd=(
+#     python selection/gridSelection.py
+#     --playlist le${name}_p8
+#     "${COMMON_ARGS[@]}"
+#     --count 20
+#     --data_only
+#   )
 
-  echo "--------------------------------------------------"
-  echo "Running command:"
-  printf ' %q' "${cmd[@]}"
-  echo
-  echo "--------------------------------------------------"
+#   echo "--------------------------------------------------"
+#   echo "Running command:"
+#   printf ' %q' "${cmd[@]}"
+#   echo
+#   echo "--------------------------------------------------"
 
-  "${cmd[@]}"
-done
+#   "${cmd[@]}"
+# done

@@ -65,21 +65,21 @@ for name in 5A 6A 6B 6C 6D 6E 6F 6G 6H 6I 6J; do
   "${cmd[@]}"
 done
 
-# for name in 5A 6A 6B 6C 6D 6E 6F 6G 6H 6I 6J; do
-# # for name in 1N; do
-#   cmd=(
-#     python selection/gridSelection.py
-#     --playlist me${name}_p8
-#     "${COMMON_ARGS[@]}"
-#     --count 20
-#     --data_only
-#   )
+for name in 5A 6A 6B 6C 6D 6E 6F 6G 6H 6I 6J; do
+# for name in 1N; do
+  cmd=(
+    python selection/gridSelection.py
+    --playlist me${name}_p8
+    "${COMMON_ARGS[@]}"
+    --count 30
+    --data_only
+  )
 
-#   echo "--------------------------------------------------"
-#   echo "Running command:"
-#   printf ' %q' "${cmd[@]}"
-#   echo
-#   echo "--------------------------------------------------"
+  echo "--------------------------------------------------"
+  echo "Running command:"
+  printf ' %q' "${cmd[@]}"
+  echo
+  echo "--------------------------------------------------"
 
-#   "${cmd[@]}"
-# done
+  "${cmd[@]}"
+done

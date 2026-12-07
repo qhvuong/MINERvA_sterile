@@ -1,7 +1,7 @@
 """
   Analysis cut values and the functions that represent them.
   Tune them using studies/CutTuning.py
-  
+
    author: J. Wolcott <jwolcott@fnal.gov>
    date: December 2013
 
@@ -77,14 +77,17 @@ ELECTRON_ENERGY_CUTOFF = 2.5
 # choose the cuts you want from cut library
 
 SAMPLE_CUTS = {
-    "Signal" : [ 
+    "Signal" : [
         "NoCut",
-        "HasNoBackExitingTracks",
-        "HasTracks",
         "Vertex_Z",
         "Vertex_Apothem",
+        "HasNoBackExitingTracks",
+        "HasTracks",
         "DeadTime",
         "Afterpulsing",
+        "HasNoVertexMismatch",
+        "StartPointVertexMultiplicity",
+        "VertexTrackMultiplicity",
         "DSCalVisE",
         "ODCalVisE",
         "EMLikeTrackScore",
@@ -93,9 +96,6 @@ SAMPLE_CUTS = {
         "Eavail",
         "Pt",
         "LeptonAngle",
-        "HasNoVertexMismatch", 
-        "StartPointVertexMultiplicity",
-        "VertexTrackMultiplicity",
 
         ## REMOVED CUTS
         # "NonMIPClusFrac",

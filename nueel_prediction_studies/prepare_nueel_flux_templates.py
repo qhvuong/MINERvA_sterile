@@ -14,6 +14,8 @@ import json
 import math
 from pathlib import Path
 
+from nueel_prediction_math import bin_center_kernel, integration_kernel
+
 FLAVORS=('nue','nuebar','numu','numubar')
 
 BASE=Path('/exp/minerva/data/users/qvuong')
@@ -87,47 +89,44 @@ def read_templates(sample,base,ROOT,np,empty_policy):
 
 
 def sources_from_metadata(meta):
-    """Read current combined-ME metadata without losing per-source POT."""
-    if meta.get('xsec_model','tomalak')!='tomalak':
-        raise ValueError('Reference uses a different cross-section model; this run requests Tomalak')
+    """Read LE/ME reference provenance, including numerical and physics choices."""
     inputs=meta.get('inputs',[])
     if not inputs:raise ValueError('Reference has no saved flux inputs')
-    if all('metadata' in item for item in inputs):
-        return [r for item in inputs for r in sources_from_metadata(item['metadata'])]
-    required=('flavor','path','data_POT')
-    if not all(all(k in item for k in required) for item in inputs):
-        raise ValueError('Cannot interpret reference flux metadata')
     if meta.get('response_json'):
-        raise ValueError('Reference includes energy migration; use a truth-energy reference for this stage')
-    rows=[]
-    for item in inputs:
-        if item['flavor'] not in FLAVORS:raise ValueError('Unknown input flavor')
-        rows.append(dict(initial_flavor=item['flavor'],path=item['path'],pot=float(item['data_POT']),
-                         target_electrons=float(meta['target_electrons']),
-                         area_unit=meta.get('input_flux_area_unit','m2'),
-                         hist_name=meta.get('flux_hist_name','flux_E_cvweighted'),
-                         band_name=meta.get('flux_band_name','Flux'),
-                         enu_order=int(meta.get('enu_order',8)),electron_order=int(meta.get('electron_order',32)),
-                         playlist=item.get('playlist'),
-                         recorded_scales=meta.get('xsec_total_scales')))
+        raise ValueError('Reference includes energy migration; use a truth-energy reference')
+    if all('metadata' in item for item in inputs):
+        rows=[r for item in inputs for r in sources_from_metadata(item['metadata'])]
+    else:
+        required=('flavor','path','data_POT')
+        if not all(all(k in item for k in required) for item in inputs):
+            raise ValueError('Cannot interpret reference flux metadata')
+        rows=[]
+        era=meta.get('era','ME') # Metadata-bearing historical files were ME.
+        method=meta.get('integration_method','gauss')
+        model=meta.get('xsec_model','tomalak')
+        weak=meta.get('sin2thetaW') if model=='lo' else None
+        if model=='lo' and weak is None:weak=.23129
+        if model not in ('tomalak','lo') or method not in ('gauss','bin-center'):
+            raise ValueError('Unsupported recorded cross-section/integration choice')
+        for item in inputs:
+            if item['flavor'] not in FLAVORS:raise ValueError('Unknown input flavor')
+            rows.append(dict(initial_flavor=item['flavor'],path=item['path'],pot=float(item['data_POT']),
+                target_electrons=float(meta['target_electrons']),
+                area_unit=meta.get('input_flux_area_unit','m2'),
+                hist_name=meta.get('flux_hist_name','flux_E_cvweighted'),
+                band_name=meta.get('flux_band_name','Flux'),
+                enu_order=int(meta.get('enu_order',8)),electron_order=int(meta.get('electron_order',32)),
+                playlist=item.get('playlist'),recorded_scales=meta.get('xsec_total_scales'),
+                era=era,integration_method=method,xsec_model=model,sin2thetaW=weak,
+                tomalak_dir=meta.get('tomalak_dir')))
+    if len({(r['xsec_model'],r['integration_method'],r['sin2thetaW']) for r in rows})!=1:
+        raise ValueError('Reference combines different cross-section/integration settings')
     return rows
 
 
 def legacy_kernel(edges,ee,dsigma,me,np):
-    """Exactly retain LE's Enu-midpoint/Ee-midpoint integration recipe."""
-    result=np.zeros((len(ee)-1,len(edges)-1))
-    for j,(lo,hi) in enumerate(zip(edges[:-1],edges[1:])):
-        enu=(lo+hi)/2
-        if enu<=0:continue
-        tmax=2*enu*enu/(me+2*enu)
-        for i,(a,b) in enumerate(zip(ee[:-1],ee[1:])):
-            n=max(20,int((b-a)/.05));step=(b-a)/n
-            values=[]
-            for k in range(n):
-                t=a+(k+.5)*step-me
-                if 0<t<=tmax:values.append(dsigma(enu,t))
-            result[i,j]=sum(values)*step*(hi-lo)
-    return result
+    """Compatibility name for the shared midpoint matrix; no duplicated recipe."""
+    return bin_center_kernel(edges,ee,dsigma,me,np)
 
 
 def compare_reference(ROOT,path,model,rtol,atol,np):
@@ -164,7 +163,7 @@ def main():
     ap.add_argument('--reference',required=True,type=Path,help='Existing nominal truth-electron-energy prediction ROOT file')
     ap.add_argument('--base-dir',type=Path,default=BASE)
     ap.add_argument('--prediction-dir',type=Path,default=Path(__file__).resolve().parent)
-    ap.add_argument('--tomalak-dir',type=Path,default=BASE/'nueel_prediction_studies/tomalak_inputs')
+    ap.add_argument('--tomalak-dir',type=Path,help='Override recorded correction directory; legacy default retained if metadata lacks one')
     ap.add_argument('--output',required=True,type=Path,help='New model .npz; existing files are never overwritten')
     ap.add_argument('--flux-dir',type=Path,help='Override saved flux directory, preserving filenames')
     ap.add_argument('--n-universes',type=int,default=1000)
@@ -177,6 +176,8 @@ def main():
     ap.add_argument('--le-target-electrons',type=float,default=1.98e30)
     ap.add_argument('--le-area-unit',choices=('m2','cm2'),default='m2')
     ap.add_argument('--le-flux-bin-integrated',action='store_true')
+    ap.add_argument('--xsec',choices=('tomalak','lo'),help='Require this reference model; defaults to recorded model')
+    ap.add_argument('--integration',choices=('gauss','bin-center'),help='Require this recorded integration method')
     args=ap.parse_args()
     if args.output.suffix!='.npz':ap.error('--output must end in .npz')
     if args.n_universes<1:ap.error('Positive universe count required')
@@ -188,8 +189,8 @@ def main():
     import numpy as np
     from nueel_flux_model import FluxModel
     ROOT.gROOT.SetBatch(True);ROOT.TH1.AddDirectory(False)
-    me=load_module(args.prediction_dir/'make_me_nue_elastic_prediction.py','existing_me_prediction')
-    xs=load_module(args.prediction_dir/'make_nue_elastic_from_flux_TomalakXS_fixedTotalNorm_mnv.py','existing_tomalak')
+    me=load_module(args.prediction_dir/'make_nue_elastic_prediction.py','shared_prediction')
+    xs=load_module(args.prediction_dir/'nueel_cross_sections.py','shared_cross_sections')
     ref_file=open_root(ROOT,args.reference)
     try:
         obj=ref_file.Get('prediction_metadata_json')
@@ -198,12 +199,17 @@ def main():
         if not h:raise ValueError('Missing nominal prediction histogram')
         ee=np.array([h.GetBinLowEdge(i) for i in range(1,h.GetNbinsX()+2)])
     finally:ref_file.Close()
-    if args.sample.startswith('ME'):
-        if args.le_flux:ap.error('--le-flux is LE only')
-        if not refmeta:raise ValueError('ME reference lacks flux provenance metadata')
-        expected=args.sample.split('_')[1]
-        if refmeta.get('beam')!=expected:raise ValueError('Reference beam mismatch')
+    if refmeta is not None:
+        if args.le_flux or args.le_sources_json or args.le_flux_bin_integrated:
+            ap.error('Reference already records flux sources; do not supply LE source overrides')
+        era,beam=args.sample.split('_')
+        if refmeta.get('era','ME')!=era or refmeta.get('beam')!=beam:
+            raise ValueError('Reference era/beam mismatch')
+        if int(refmeta.get('n_universes',1000))!=args.n_universes:
+            raise ValueError('Reference universe count differs from requested model')
         sources=sources_from_metadata(refmeta)
+    elif args.sample.startswith('ME'):
+        raise ValueError('ME reference lacks flux provenance metadata')
     else:
         if args.le_sources_json and args.le_flux:ap.error('Choose --le-sources-json or --le-flux')
         fluxes={}
@@ -227,18 +233,37 @@ def main():
             source['recorded_path'] = source['path']
             source['path'] = str(args.flux_dir / Path(source['path']).name)
     for s in sources:
-        if not all(math.isfinite(s[k]) and s[k]>0 for k in ('pot','target_electrons')):raise ValueError('Invalid exposure/target count')
+        # Historical LE references have no metadata: preserve their old policy.
+        s.setdefault('xsec_model','tomalak')
+        s.setdefault('integration_method','bin-center' if args.sample.startswith('LE') else 'gauss')
+        s.setdefault('sin2thetaW',.23129 if s['xsec_model']=='lo' else None)
+        if not all(math.isfinite(s[k]) and s[k]>0 for k in ('pot','target_electrons')):
+            raise ValueError('Invalid exposure/target count')
         if s['area_unit'] not in ('m2','cm2'):raise ValueError('Unknown flux area unit')
-        if s.get('recorded_scales') is not None and s['recorded_scales']!=xs.TOMALAK_TOTAL_XSEC_SCALE:
-            raise ValueError('Reference cross-section scales differ from current script')
+    settings={(s['xsec_model'],s['integration_method'],s['sin2thetaW']) for s in sources}
+    if len(settings)!=1:raise ValueError('Mixed source cross-section/integration settings')
+    model_name,method,weak_angle=settings.pop()
+    if model_name not in ('lo','tomalak') or method not in ('gauss','bin-center'):
+        raise ValueError('Unsupported reference model/method')
+    if args.xsec is not None and args.xsec!=model_name:ap.error('--xsec differs from reference')
+    if args.integration is not None and args.integration!=method:ap.error('--integration differs from reference')
+    expected_scales=xs.xsec_scales(model_name)
+    for s in sources:
+        if s.get('recorded_scales') is not None and s['recorded_scales']!=expected_scales:
+            raise ValueError('Reference cross-section scales differ from current model')
+    saved_dirs={s.get('tomalak_dir') for s in sources if s.get('tomalak_dir')}
+    if len(saved_dirs)>1:raise ValueError('Reference contains different Tomalak correction directories')
+    tomalak_dir=args.tomalak_dir or (Path(saved_dirs.pop()) if saved_dirs else BASE/'nueel_prediction_studies/tomalak_inputs')
     (q,en),templates=read_templates(args.sample,args.base_dir,ROOT,np,args.empty_policy)
     arrays=dict(electron_edges=ee,loe_edges=q)
     meta=dict(schema='nueel-flux-model-v1',sample=args.sample,reference=str(args.reference),n_universes=args.n_universes,
-              xsec_model='tomalak',xsec_total_scales=xs.TOMALAK_TOTAL_XSEC_SCALE,phase_coefficient=1.27,blocks=[],coverage=[],
+              xsec_model=model_name,integration_method=method,sin2thetaW=weak_angle,
+              xsec_total_scales=expected_scales,phase_coefficient=1.27,blocks=[],coverage=[],
               code_sha256={p.name:hashlib.sha256(p.read_bytes()).hexdigest() for p in
                   [Path(__file__),Path(__file__).with_name('nueel_flux_model.py'),
-                   args.prediction_dir/'make_me_nue_elastic_prediction.py',
-                   args.prediction_dir/'make_nue_elastic_from_flux_TomalakXS_fixedTotalNorm_mnv.py']},
+                   args.prediction_dir/'make_nue_elastic_prediction.py',
+                   args.prediction_dir/'nueel_prediction_math.py',
+                   args.prediction_dir/'nueel_cross_sections.py']},
               empty_policy=args.empty_policy,
               assumptions=['Inclusive merged conditional baseline PDF is shared by all flux sources within a beam/era; source-specific PDFs were not supplied.',
                            'Within each template energy slice, the regular-bin L/E shape is treated as constant in neutrino energy.',
@@ -249,11 +274,10 @@ def main():
                            'No template MC statistical uncertainty is propagated in this prototype.'],
               template_inputs={f:dict(path=t['path'],categories=t['categories']) for f,t in templates.items()})
     funcs={};kernel_cache={};coverage=[];blocked=False
-    names={'nue':'electronNeutrinos','nuebar':'electronAntineutrinos','numu':'muonNeutrinos','numubar':'muonAntineutrinos'}
     def cross_section(flavor):
         if flavor not in funcs:
-            rad=xs.RadCorrTomalak(str(args.tomalak_dir/('f1_'+names[flavor]+'.csv')),str(args.tomalak_dir/('f10_'+names[flavor]+'.csv')),flavor)
-            funcs[flavor]=lambda e,t,f=flavor,r=rad:xs.dsigma_dTe_tomalak(e,t,f,r)
+            funcs[flavor]=xs.cross_section(flavor,model_name,tomalak_dir,
+                                           weak_angle if weak_angle is not None else .23129)
         return funcs[flavor]
     for index,source in enumerate(sources):
         initial=source['initial_flavor'];key='b'+str(index);t=templates[initial]
@@ -271,9 +295,11 @@ def main():
         if np.any(fu < 0):
             print('Preserving signed Flux variations:',
                   source['flux_diagnostics'], flush=True)
-        if args.sample.startswith('LE'):
+        if method=='bin-center':
             seg=fe;mid=(seg[1:]+seg[:-1])/2;fi=np.arange(len(fc))
-            if args.le_flux_bin_integrated:fc=fc/np.diff(fe);fu=fu/np.diff(fe)
+            if args.le_flux_bin_integrated:
+                if refmeta:raise ValueError('Metadata-bearing reference fluxes are differential per GeV')
+                fc=fc/np.diff(fe);fu=fu/np.diff(fe)
         else:
             seg=np.unique(np.r_[fe,en[(en>fe[0])&(en<fe[-1])]])
             mid=(seg[1:]+seg[:-1])/2;fi=np.searchsorted(fe,mid,side='right')-1
@@ -285,11 +311,10 @@ def main():
         factor=source['pot']*source['target_electrons']*(1e-4 if source['area_unit']=='m2' else 1.)
         kernels={}
         for final,flavor in [('e',key_e),('mu',key_mu)]:
-            cache=(flavor,tuple(seg),args.sample.startswith('LE'),source.get('enu_order',8),source.get('electron_order',32))
+            cache=(flavor,tuple(seg),method,model_name,weak_angle,source.get('enu_order',8),source.get('electron_order',32))
             if cache not in kernel_cache:
                 fn=cross_section(flavor)
-                k=(legacy_kernel(seg,ee,fn,xs.ME,np) if args.sample.startswith('LE') else
-                   me.kernel(seg,ee,fn,xs.ME,source.get('enu_order',8),source.get('electron_order',32),np))
+                k=integration_kernel(seg,ee,fn,xs.ME,method,source.get('enu_order',8),source.get('electron_order',32),np)
                 kernel_cache[cache]=k
             kernels[final]=factor*kernel_cache[cache]
             arrays[key+'_kernel_'+final]=kernels[final]

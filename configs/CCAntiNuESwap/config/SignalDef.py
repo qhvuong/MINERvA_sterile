@@ -108,9 +108,9 @@ def IsInKinematicPhaseSpace(event):
 TRUTH_CATEGORIES = OrderedDict()
 TRUTH_CATEGORIES["NCDiff"] = lambda event: IsUnknown(event)
 TRUTH_CATEGORIES["NuEElastic"] = lambda event: IsElastic(event)
-TRUTH_CATEGORIES["NonPhaseSpace"] = lambda event: IsCC(event) and (IsNuE(event) or IsNue(event)) and not IsInKinematicPhaseSpace(event)
+# TRUTH_CATEGORIES["NonPhaseSpace"] = lambda event: IsCC(event) and IsNuE(event) and not IsInKinematicPhaseSpace(event)
 
-TRUTH_CATEGORIES["CCNuEWrongSign"] = lambda event: IsCC(event) and IsNue(event)
+TRUTH_CATEGORIES["CCNuEWrongSign"] = lambda event: IsCC(event) and IsNuE(event) and not IsAntiNu(event)
 TRUTH_CATEGORIES["CCNuEQE"] = lambda event: IsCC(event) and IsNuE(event) and IsQE(event)
 TRUTH_CATEGORIES["CCNuEDelta"] = lambda event: IsCC(event) and IsNuE(event) and IsDelta(event)
 TRUTH_CATEGORIES["CCNuEDIS"] = lambda event: IsCC(event) and IsNuE(event) and IsDIS(event)
@@ -139,13 +139,12 @@ SIGNAL_DEFINITION = [
     "CCNuEWrongSign"
 ]
 SWAP_SIGNAL_DEFINITION = [
-    "CCNu",
     "CCNuEQE",
     "CCNuEDelta",
     "CCNuEDIS",
     "CCNuE",
     "CCNuE2p2h",
-    # "CCNuEAntiNu",
+    "CCNuEWrongSign"
 ]
 
 #SIGNAL_DEFINATION = [

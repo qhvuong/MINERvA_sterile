@@ -306,11 +306,10 @@
   },
   "p8_v4p3p1_LECC_LEME_Nueel": {
     "fhc_elastic": {
-      "data": "/exp/minerva/data/users/qvuong/elastic_nue/kin_dist_dataleFHC_NuE_newResponse_MAD.root",
-      "mc": "/exp/minerva/data/users/qvuong/elastic_nue/kin_dist_mcleFHC_NuE_newResponse_MAD.root",
-      "bkgfit": "/exp/minerva/data/users/qvuong/elastic_nue/bkgfit_leFHC_nueElastic_matrix_NuE_newResponse_MAD.root",
-      "template_2d": "/exp/minerva/data/users/qvuong/elastic_nue/kin_dist_mcmeFHC_p8_scattering_LElike_V1D2_LECOH_DiffCOH_noLowQ2_MAD.root",
-      "prediction_template_2d": "/exp/minerva/data/users/qvuong/elastic_nue/kin_dist_mcmeFHC_p8_scattering_LElike_v4p3p1_MAD.root"
+      "prediction": "/exp/minerva/data/users/qvuong/nueel_prediction_studies/unified_20261207_092213/LE_FHC_tomalak_gauss.root",
+      "prediction_hist_prefix": "h_nue_elastic_",
+      "flux_oscillation_model": "/exp/minerva/data/users/qvuong/nueel_prediction_studies/unified_20261207_092213/LE_FHC_tomalak_gauss_templates.npz",
+      "electron_resolution_approximation": "identity"
     },
     "fhc_ccnue": {
       "data": "/exp/minerva/data/users/qvuong/nu_e/kin_dist_dataleFHC_CCnue_FullCuts_v4p3p1_MAD.root",
@@ -325,25 +324,25 @@
       "swap_mc": "/exp/minerva/data/users/qvuong/antinu_e_swapped/kin_dist_mcle5_CCnuebarswap_FullCuts_v4p3p1_fixedFluxNorm_MAD.root"
     },
     "fhc_ccnumu": {
-      "data": "/exp/minerva/data/users/qvuong/nu_mu/kin_dist_dataleFHC_CCnumu_FullCuts_v4p3p1_MAD.root",
-      "mc": "/exp/minerva/data/users/qvuong/nu_mu/kin_dist_mcleFHC_CCnumu_FullCuts_v4p3p1_MAD.root"
+      "data": "/exp/minerva/data/users/qvuong/studies/LE_CCmu_rebinned_v1/kin_dist_dataleFHC_CCnumu_FullCuts_finalFlux_v4p3p1_MAD.root",
+      "mc": "/exp/minerva/data/users/qvuong/studies/LE_CCmu_rebinned_v1/kin_dist_mcleFHC_CCnumu_FullCuts_finalFlux_v4p3p1_MAD.root"
     },
     "rhc_ccnumubar": {
-      "data": "/exp/minerva/data/users/qvuong/antinu_mu/kin_dist_datale5_CCnumubar_FullCuts_v4p3p1_MAD.root",
-      "mc": "/exp/minerva/data/users/qvuong/antinu_mu/kin_dist_mcle5_CCnumubar_FullCuts_v4p3p1_MAD.root"
+      "data": "/exp/minerva/data/users/qvuong/studies/LE_CCmu_rebinned_v1/kin_dist_datale5_CCnumubar_FullCuts_finalFlux_v4p3p1_MAD.root",
+      "mc": "/exp/minerva/data/users/qvuong/studies/LE_CCmu_rebinned_v1/kin_dist_mcle5_CCnumubar_FullCuts_finalFlux_v4p3p1_MAD.root"
     },
     "elastic_era": "BOTH",
     "fhc_elastic_me": {
-      "prediction": "/exp/minerva/data/users/qvuong/nueel_prediction_studies/ME_produced/combined_ME/me_nue_elastic_FHC.root",
+      "prediction": "/exp/minerva/data/users/qvuong/nueel_prediction_studies/unified_20261207_092213/ME_FHC_tomalak_gauss.root",
       "prediction_hist_prefix": "h_nue_elastic_",
-      "allow_truth_prediction": true,
-      "prediction_template_2d": "/exp/minerva/data/users/qvuong/elastic_nue/kin_dist_mcmeFHC_p8_scattering_ME_Nueel_NoCut_v4p3p1_MAD.root"
+      "flux_oscillation_model": "/exp/minerva/data/users/qvuong/nueel_prediction_studies/unified_20261207_092213/ME_FHC_tomalak_gauss_templates.npz",
+      "electron_resolution_approximation": "identity"
     },
     "rhc_elastic_me": {
-      "prediction": "/exp/minerva/data/users/qvuong/nueel_prediction_studies/ME_produced/combined_ME/me_nue_elastic_RHC.root",
+      "prediction": "/exp/minerva/data/users/qvuong/nueel_prediction_studies/unified_20261207_092213/ME_RHC_tomalak_gauss.root",
       "prediction_hist_prefix": "h_nue_elastic_",
-      "allow_truth_prediction": true,
-      "prediction_template_2d": "/exp/minerva/data/users/qvuong/elastic_antinue/kin_dist_mcmeRHC_p8_scattering_ME_Nueelbar_NoCut_v4p3p1_MAD.root"
+      "flux_oscillation_model": "/exp/minerva/data/users/qvuong/nueel_prediction_studies/unified_20261207_092213/ME_RHC_tomalak_gauss_templates.npz",
+      "electron_resolution_approximation": "identity"
     }
   }
 }

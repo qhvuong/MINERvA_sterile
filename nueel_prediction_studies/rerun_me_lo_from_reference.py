@@ -171,8 +171,12 @@ def main():
         expected_inputs = {(x['playlist'],x['flavor'],str(Path(x['path']).resolve())) for x in sources}
         if recorded != expected_inputs:
             raise RuntimeError('Existing combined flux source paths differ from reference')
-    script = Path(__file__).with_name('make_me_nue_elastic_prediction.py')
-    cmd = [sys.executable, '-u', str(script), '--beam', beam, '--xsec', 'lo',
+    script = Path(__file__).with_name('make_nue_elastic_prediction.py')
+    integration=recs[0].get('integration_method','gauss')
+    if any(r.get('integration_method','gauss')!=integration for r in recs):
+        raise RuntimeError('Reference integration methods differ')
+    cmd = [sys.executable, '-u', str(script), '--era', 'ME', '--beam', beam, '--xsec', 'lo',
+           '--integration', integration,
            '--sin2thetaW', str(a.sin2thetaW), '--flux-dir', str(flux_dir),
            '--filename-pattern', pattern,
            '--target-electrons', str(recs[0]['target_electrons']),
@@ -182,7 +186,8 @@ def main():
            '--n-universes', str(recs[0].get('n_universes', 1000)),
            '--enu-order', str(recs[0].get('enu_order', 8)),
            '--electron-order', str(recs[0].get('electron_order', 32)),
-           '--check-quadrature']
+           '--electron-edges', *[str(x) for x in recs[0]['true_edges_GeV']]]
+    if integration=='gauss':cmd.append('--check-quadrature')
     print('Reference:', a.reference, flush=True)
     print('Target electrons:', recs[0]['target_electrons'], flush=True)
     print('Exposures:', exposures, flush=True)

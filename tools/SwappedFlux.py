@@ -22,6 +22,26 @@ _LE_FLUX_TAG = {
     "minerva13e": "minerva13",
     "minerva5": "minerva5",
 }
+# Match MAT FluxReweighter::GetPlaylistEnum source-file groups.
+_ME_FLUX_TAG = {
+    **{"minervame1" + p.lower(): "minervame1D" for p in "ABCDEF"},
+    **{"minervame1" + p.lower(): "minervame1M" for p in "GLM"},
+    **{"minervame1" + p.lower(): "minervame1N" for p in "NOP"},
+    "minervame5a": "minervame5A",
+    **{"minervame6" + p.lower(): "minervame6A" for p in "ABCDEFGHIJ"},
+}
+
+
+def resolve_flux_tag(playlist):
+    """Resolve the same generated-flux source group as MAT."""
+    key = str(playlist).strip().lower()
+    if key in _LE_FLUX_TAG:
+        return _LE_FLUX_TAG[key]
+    if key in _ME_FLUX_TAG:
+        return _ME_FLUX_TAG[key]
+    raise ValueError("Unsupported swapped-flux playlist: {!r}".format(key))
+
+
 _DEFAULT_FLUX_DIR = Path(__file__).resolve().parents[1] / "custom_plotutils/data/flux"
 
 # Keep each TFile alive for as long as its cached, file-owned histogram.
@@ -32,7 +52,8 @@ _OPEN_FLUX_FILES = {}
 
 @lru_cache(maxsize=None)
 def _load_generated_flux(flux_dir, playlist_tag, pdg):
-    path = Path(flux_dir) / "flux-g4numiv5-pdg{}-{}.root".format(pdg, playlist_tag)
+    version = "g4numiv6" if playlist_tag.startswith("minervame") else "g4numiv5"
+    path = Path(flux_dir) / "flux-{}-pdg{}-{}.root".format(version, pdg, playlist_tag)
     f = ROOT.TFile.Open(str(path), "READ")
     if not f or f.IsZombie():
         raise RuntimeError("Cannot open generated flux: {}".format(path))
@@ -82,21 +103,19 @@ def get_swapped_flux_ratio(universe, flux_dir=None):
     Playlist comes from universe.GetPlaylist(); event sign determines nu/nubar.
     Thus wrong-sign events use their own sign within the same beam playlist.
     Files are cached; no absolute-flux threshold, ratio cap, or silent fallback.
-    This helper supports the configured LE playlists only. The histogram files
+    This helper supports the configured LE and ME playlists. The histogram files
     must use the same absolute flux units and correspond to the MC generation.
     """
     source_pdg = int(universe.mc_incoming)
     if source_pdg not in _SWAP_PDG:
         raise ValueError("Cannot swap incoming PDG {}".format(source_pdg))
     playlist = str(universe.GetPlaylist()).strip().lower()
-    if playlist not in _LE_FLUX_TAG:
-        raise ValueError("Unsupported LE flux playlist: {!r}".format(playlist))
     energy = float(universe.mc_incomingE) * 1e-3
     if not math.isfinite(energy):
         raise ValueError("Nonfinite true neutrino energy")
     directory = str(Path(flux_dir).expanduser().resolve() if flux_dir is not None
                     else _DEFAULT_FLUX_DIR)
-    tag = _LE_FLUX_TAG[playlist]
+    tag = resolve_flux_tag(playlist)
     source, target = _get_flux_pair(directory, tag, source_pdg)
     denominator = _flux_value(source, energy)
     numerator = _flux_value(target, energy)

@@ -102,27 +102,44 @@ PROTON_ANGLE_BINNING = [2*i for i in range(51)]
 
 NEUTRINO4_ENU_BINNING = 	[0.0, 0.8, 2.0, 3.0, 5.0, 7.0, 9.0, 20.0]
 
-NEUTRINO4_EE_BINNING = [0.8, 2.0, 2.5, 3.0, 3.8, 4.6, 5.5, 6.5, 8.0, 10.0, 12.5, 16.0, 20.0]  # ==> oldBinning used in current v4.3.1 result
-# NEUTRINO4_EE_BINNING = [1.0, 2.0, 2.5, 3.0, 3.8, 4.6, 5.5, 6.5, 8.0, 10.0, 12.5, 16.0, 20.0]  # ==> testBinning
+from config.AnalysisConfig import AnalysisConfig
 
-# Current v4.3.1
-# NEUTRINO4_EE_BINNING = [
-#     0.8, 2.0, 2.5, 3.0, 3.8, 4.6, 5.5, 6.5,
-#     8.0, 10.0, 12.5, 16.0, 20.0
-# ]
+NEUTRINO4_EE_BINNING_LE = [
+    0.8, 1.0, 1.5, 2.0, 2.5,
+    3.0, 3.8, 4.6, 5.5, 6.5,
+    8.0, 10.0, 12.5, 16.0, 20.0,
+]
 
-# Current test: raise threshold to 1.0 GeV
-# NEUTRINO4_EE_BINNING = [
-#     1.0, 2.0, 2.5, 3.0, 3.8, 4.6, 5.5, 6.5,
-#     8.0, 10.0, 12.5, 16.0, 20.0
-# ]
+NEUTRINO4_EE_BINNING_ME = [
+    0.0, 0.25, 0.5, 0.75,
+    1.0, 1.25, 1.5, 1.75,
+    2.0, 2.25, 2.5, 2.75,
+    3.0, 3.25, 3.5, 3.75,
+    4.0, 4.5, 5.0, 5.5,
+    6.0, 6.5, 7.0, 7.5,
+    8.0, 9.0, 10.0, 12.5,
+    15.0, 17.5, 20.0,
+]
 
-# Proposed finer CV diagnostic
-# NEUTRINO4_EE_BINNING = [
-#     0.8, 1.0, 1.5, 2.0, 2.5,
-#     3.0, 3.8, 4.6, 5.5, 6.5,
-#     8.0, 10.0, 12.5, 16.0, 20.0
-# ]
+
+def energy_binning_for_playlist(playlist):
+    name = str(playlist).strip().lower()
+    if name.startswith("minerva"):
+        name = name[len("minerva"):]
+
+    if name.startswith("le"):
+        return list(NEUTRINO4_EE_BINNING_LE)
+    if name.startswith("me"):
+        return list(NEUTRINO4_EE_BINNING_ME)
+
+    raise ValueError(
+        f"Cannot determine LE/ME binning from playlist: {playlist!r}"
+    )
+
+
+NEUTRINO4_EE_BINNING = energy_binning_for_playlist(
+    AnalysisConfig.playlist
+)
 
 NEUTRINO4_EE_BINNING_EL_TEMPLATE = [0.0, 1.0, 1.5, 2.0, 2.5, 3.0, 3.4, 3.8, 4.2, 4.6, 5.0, 5.5, 6.0, 6.5, 7.2, 8.0, 9.0, 10.0, 11.2, 12.5, 14.0, 16.0, 18.0, 20.0]
 NEUTRINO4_EE_BINNING_FIT = [0.0, 1.6, 2.5, 3.8, 5.5, 7.5, 12.0, 20.0]	# ==> newBinningFit
@@ -130,10 +147,9 @@ NEUTRINO4_EE_BINNING_FIT = [0.0, 1.6, 2.5, 3.8, 5.5, 7.5, 12.0, 20.0]	# ==> newB
 NEUTRINO4_ELEP_BINNING = 	[0.0, 0.8, 2.0, 3.0, 5.0, 7.0, 9.0, 20.0]
 NEUTRINO4_P_BINNING = [i*.05 for i in range(40)]
 NEUTRINO4_LE_BINNING = [i*.015 for i in range(34)]
-# NEUTRINO4_EE_THETA_BINNING = [.001 * i for i in range(len(NEUTRINO4_EE_BINNING))]
-# NEUTRINO4_EE_THETA_BINNING = [0., 0.0008, 0.0016, 0.0032, 0.01, 0.025, 0.04]
+
 NEUTRINO4_EE_THETA_BINNING = [i*0.0008 for i in range(51)]
-# NEUTRINO4_THETA_BINNING = [0.01 * i for i in range(158)]
+
 NEUTRINO4_LENGTH_BINNING = [.309, .339, .369, .399, .429, .459, .489, .519, .549, .579, .609, .639, .670, .700, .730, .760, .790, .820, .850, .880, .910, .940, .970, 1.000]
 
 #E_available binning
@@ -455,8 +471,8 @@ HISTS_TO_MAKE = [
 	# "E Theta Squared",
 	# "True E Theta Squared",
 	# "Lepton Energy",
-    # "Biased Neutrino Energy",
-    # "Reco Energy vs L/E",
+    "Biased Neutrino Energy",
+    "Reco Energy vs L/E",
     # "Estimator vs Front dEdX",
 	# "Q2",
 	# "True W",
@@ -468,7 +484,7 @@ HISTS_TO_MAKE = [
 	# "True vs Reconstructed Available Energy",
 	# "True q0 vs Reconstructed Available Energy",
 	# "True Signal True Energy vs Neutrino Length Travelled",
-	"True Signal True Energy vs L/E",
+	# "True Signal True Energy vs L/E",
     # "Biased Neutrino Energy Background Fit",
 	# "Visible Energy",
 	# "True Lepton Energy",
