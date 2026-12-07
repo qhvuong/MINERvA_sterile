@@ -36,7 +36,7 @@ def main():
     tag = task['playlist'] + '_' + task['species']
     a.output.mkdir(parents=True, exist_ok=True)
     a.logs.mkdir(parents=True, exist_ok=True)
-    common = [sys.executable, '-u', root/'code/compute_flux_pot_fixed.py',
+    common = [sys.executable, '-u', root/'code/compute_flux.py',
               '--'+task['beam'], '--nu_flavor', task['flavor'],
               '--nu_helicity', str(task['helicity']),
               '--filelist', root/task['filelist'], '--use_meta_tree',

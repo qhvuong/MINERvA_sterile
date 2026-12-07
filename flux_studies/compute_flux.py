@@ -18,9 +18,83 @@ import optparse
 import csv
 import math
 import ROOT
-ROOT.gSystem.Load("libFluxLoop.so")
+
 # import PyCintex
 import PlotUtils.LoadPlotUtilsLib
+# Own the generated histograms in Python; keep them out of the open input
+# cross-section TFile's directory to avoid file/Python cleanup collisions.
+ROOT.TH1.AddDirectory(False)
+import json
+from pathlib import Path
+import hashlib
+
+# Use the original compiled loop from this directory, not another library on
+# LD_LIBRARY_PATH. Rebuild with `make -B libFluxLoop.so` after updating C++.
+_FLUX_HERE = Path(__file__).resolve().parent
+if ROOT.gSystem.Load(str(_FLUX_HERE / "libFluxLoop.so")) < 0:
+        raise RuntimeError("Build flux_studies/libFluxLoop.so with make -B libFluxLoop.so")
+if not hasattr(ROOT.FluxCalculatorLoop, "POTCorrectionVersion"):
+        raise RuntimeError("Stale libFluxLoop.so: run make -B libFluxLoop.so in flux_studies")
+
+# POT-factor replacement diagnosed and validated in Quinn Vuong's flux studies.
+# Keep the tested calculation here so the production driver has no studies dependency.
+def read_pulls(path, column, n_universes):
+    path = Path(path)
+    if n_universes <= 0:
+        raise ValueError('n_universes must be positive')
+    result = [None] * n_universes
+    with path.open(newline='') as stream:
+        reader = csv.DictReader(stream)
+        if not reader.fieldnames or not {'universe', column}.issubset(reader.fieldnames):
+            raise ValueError(f'{path}: require exact columns universe and {column}')
+        if len(reader.fieldnames) != len(set(reader.fieldnames)):
+            raise ValueError(f'{path}: duplicate column names')
+        for row in reader:
+            u = int(row['universe'])
+            if not 0 <= u < n_universes:
+                raise ValueError(f'{path}: universe {u} outside requested range')
+            if result[u] is not None:
+                raise ValueError(f'{path}: duplicate universe {u}')
+            value = float(row[column])
+            if not math.isfinite(value):
+                raise ValueError(f'{path}: nonfinite pull at universe {u}')
+            result[u] = value
+    missing = [u for u, value in enumerate(result) if value is None]
+    if missing:
+        raise ValueError(f'{path}: missing universes {missing[:10]}')
+    return result
+
+
+def pot_factors(pulls, response):
+    if not math.isfinite(response):
+        raise ValueError('Response must be finite')
+    factors = [1.0 + response * z for z in pulls]
+    if any(not math.isfinite(x) or x <= 1.e-12 for x in factors):
+        raise ValueError('POT factors must be finite and positive; inspect response/CSV')
+    return factors
+
+
+def replacement_factors(source_pulls, target_pulls, offset,
+                        source_response, target_response):
+    """Return p_target[u]/p_source[(u+offset)%N], INCLUDING offset zero.
+
+    The source table must describe the POT factor actually embedded in the
+    BeamFocus source. Target pulls are the common ME sequence. This does not
+    change the non-POT BeamFocus ordering or the PPFX ordering.
+    """
+    n = len(source_pulls)
+    if not n or len(target_pulls) != n:
+        raise ValueError('Source and target tables must have equal nonzero length')
+    source = pot_factors(source_pulls, source_response)
+    target = pot_factors(target_pulls, target_response)
+    return [target[u] / source[(u + offset) % n] for u in range(n)]
+
+
+def csv_record(path, column, response):
+    path = Path(path).resolve()
+    return dict(path=str(path), column=column, response=response,
+                sha256=hashlib.sha256(path.read_bytes()).hexdigest())
+
 # import PlotUtils.MinervaStyle
 class EnumeratorType(object):
         """ A helper class that makes closed enumerations easy """
@@ -466,6 +540,11 @@ class FluxCalculator(object):
                 beam_universe_offset=0,
                 flat_beamfocus_csv=None,
                 beamfocus_response_file=None,
+                source_pot_csv=None,
+                common_me_pot_csv=None,
+                source_pot_response=None,
+                target_pot_response=None,
+                pot_test_baseline=False,
         ):
                 self._horn_current = hc
                 self._int_current = curr
@@ -520,6 +599,12 @@ class FluxCalculator(object):
                 self._beam_universe_offset = beam_universe_offset
                 self._flat_beamfocus_csv = flat_beamfocus_csv
                 self._beamfocus_response_file = beamfocus_response_file
+                self._source_pot_csv = source_pot_csv
+                self._common_me_pot_csv = common_me_pot_csv
+                self._source_pot_response = source_pot_response
+                self._target_pot_response = target_pot_response
+                self._pot_report = None
+                self._pot_test_baseline = pot_test_baseline
                 
                 self._params = {}
                 
@@ -714,6 +799,63 @@ class FluxCalculator(object):
                                 )
                         )
                 
+                # FLAT_SOURCE_NATIVE_ME: the reviewed flat generator averages
+                # native ME tuple weights at u; it does not reorder universes.
+                # Therefore LE flat inputs must use the ME POT pull table.
+                if not self._source_pot_csv or not self._common_me_pot_csv:
+                        raise ValueError("Require --source-pot-csv and --common-me-pot-csv")
+                if self._source_pot_response is None or self._target_pot_response is None:
+                        raise ValueError("Require explicit --source-pot-response and --target-pot-response")
+                if not self._use_ppfx or not self._calc_errors:
+                        raise ValueError("POT correlation requires --use_ppfx and --calc_errors")
+                source_column = "POT" if self._era == "LE" and beamfocus_mode != BEAMFOCUS_FLAT else "POTcounting"
+                source_pulls = read_pulls(self._source_pot_csv, source_column, self._n_universes)
+                target_pulls = read_pulls(self._common_me_pot_csv, "POTcounting", self._n_universes)
+                corrections = replacement_factors(source_pulls, target_pulls,
+                        self._beam_universe_offset, self._source_pot_response,
+                        self._target_pot_response)
+                if beamfocus_mode == BEAMFOCUS_RESPONSE:
+                        rf = ROOT.TFile.Open(self._beamfocus_response_file, "READ")
+                        try:
+                                rh = rf.Get("responses/POT")
+                                if not rh:
+                                        raise ValueError("Response file must retain responses/POT")
+                                if any(abs(float(rh.GetBinContent(i))-self._source_pot_response)>1.e-12
+                                       for i in range(1, rh.GetNbinsX()+1)):
+                                        raise ValueError("Saved POT response is not the requested constant source response")
+                        finally:
+                                rf.Close()
+                if self._pot_test_baseline:
+                        corrections = [1.0] * self._n_universes
+                pot_corrections = ROOT.std.vector("double")()
+                for correction in corrections:
+                        pot_corrections.push_back(correction)
+                self._pot_report = dict(
+                        version=2, input_state="original_shifted_beamfocus",
+                        baseline=self._pot_test_baseline,
+                        filelist_path=str(Path(self._ntuple_filelist).resolve()),
+                        filelist_sha256=__import__("hashlib").sha256(Path(self._ntuple_filelist).read_bytes()).hexdigest(),
+                        factor_model="1 + response * Gaussian_pull",
+                        source=csv_record(self._source_pot_csv, source_column, self._source_pot_response),
+                        target=csv_record(self._common_me_pot_csv, "POTcounting", self._target_pot_response),
+                        offset=self._beam_universe_offset % self._n_universes,
+                        n_universes=self._n_universes, era=self._era,
+                        beamfocus_mode=beamfocus_mode, incoming_pdg=incoming_pdg,
+                        correction_min=min(corrections), correction_max=max(corrections),
+                        corrections=corrections,
+                        qualification="Validated replacement under the recorded linear source response; native ME response model remains an external assumption")
+                if beamfocus_mode == BEAMFOCUS_FLAT:
+                        flat_path = Path(self._flat_beamfocus_csv).resolve()
+                        self._pot_report["flat_source"] = dict(
+                                path=str(flat_path),
+                                sha256=__import__("hashlib").sha256(flat_path.read_bytes()).hexdigest(),
+                                column=FLAT_BEAMFOCUS_COLUMNS[incoming_pdg],
+                                source_index="native_ME_unshifted",
+                                generator_sha="34d15057cfc09ec5efa622ade2215aa7a7de3274",
+                                merger_sha="923e47edea50343e6e8359fd437094df9335fa6c")
+                print("POT correction audit:", json.dumps({k:v for k,v in self._pot_report.items()
+                        if k != "corrections"}, sort_keys=True))
+
                 # step 2: loop over the events to calculate the event rates and error bands.
                 # preparatory work: create histograms and error bands.
                 # (use the MnvH1D machinery so we can do uncertainties properly.)
@@ -758,6 +900,7 @@ class FluxCalculator(object):
                                 flat_beamfocus_weights,
                                 beamfocus_energy_edges,
                                 beamfocus_response_weights,
+                                pot_corrections,
                         )
                         # ... we'd like the event rate to be a true histogram,
                         # in which the bin size is irrelevant.
@@ -1010,6 +1153,9 @@ class FluxCalculator(object):
                 xsec_name = xsec_name.lower()
                 
                 self.histos["xsec"] = xsec_folder.Get(xsec_name)
+                if self.histos["xsec"]:
+                        # Borrowed input graph: the cross-section file owns it.
+                        ROOT.SetOwnership(self.histos["xsec"], False)
                 if not self.histos["xsec"]:
                         print("Couldn't find the cross-sections for this process and nucleon.  I looked for: '%s' (in folder: '%s')" % (xsec_name, xsec_folder_name.GetName()), file=sys.stderr)
                         return False
@@ -1074,6 +1220,10 @@ class FluxCalculator(object):
         #         print("Summed POT from %d files" % nfiles)
         #         return total_pot
         def PrintConfig(self):
+                print(("  Source POT pull table:", self._source_pot_csv))
+                print(("  Common ME POT pull table:", self._common_me_pot_csv))
+                print(("  Source/target POT responses:", self._source_pot_response, self._target_pot_response))
+                print(("  Baseline control (no replacement):", self._pot_test_baseline))
                 print(("  Horn current mode:", HornCurrent[self._horn_current]))
                 print(("  Beam era:", self._era))
                 print(("  Flux binning:", "{} bins".format( len(self._flux_binning) - 1 )))
@@ -1100,6 +1250,8 @@ class FluxCalculator(object):
                 Be sure to call CalculateFlux() (or put something else in
                 the 'histos' attribute of the FluxCalculator) before calling this
                 or you'll wind up with an empty ROOT file..."""
+                if os.path.exists(filename):
+                        raise FileExistsError("Refusing to overwrite existing output: " + filename)
                 outfile = ROOT.TFile(filename, "RECREATE")
                 if not outfile.IsOpen():
                         print("ERROR: couldn't open the output file ('%s').  Histograms won't be saved..." % filename, file=sys.stderr)
@@ -1128,6 +1280,9 @@ class FluxCalculator(object):
                                 param = ROOT.TObjString(str(val))
                         param.Write()
                 
+                if self._pot_report is not None:
+                        ROOT.TObjString(json.dumps(self._pot_report, sort_keys=True)).Write(
+                                "pot_baseline_metadata_json" if self._pot_test_baseline else "pot_correlation_metadata_json")
                 outfile.Write()
                 outfile.Close()
                 
@@ -1307,6 +1462,15 @@ def Bootstrap():
                 default=None,
         )
 
+        parser.add_option("--pot-test-baseline", dest="pot_test_baseline", action="store_true", default=False,
+                          help="Test control: use unit replacement factors to reproduce original shifted weights")
+        parser.add_option("--source-pot-csv", dest="source_pot_csv", default=None,
+                          help="Original POT pull table embedded in the BeamFocus source")
+        parser.add_option("--common-me-pot-csv", dest="common_me_pot_csv", default=None,
+                          help="ME pull table whose POTcounting sequence is shared at output index u")
+        parser.add_option("--source-pot-response", dest="source_pot_response", type=float, default=None)
+        parser.add_option("--target-pot-response", dest="target_pot_response", type=float, default=None)
+
         parser.add_option(
                 "--beamfocus_response_file",
                 dest="beamfocus_response_file",
@@ -1368,6 +1532,11 @@ def Bootstrap():
                         beam_universe_offset=options.beam_universe_offset,
                         flat_beamfocus_csv=options.flat_beamfocus_csv,
                         beamfocus_response_file=options.beamfocus_response_file,
+                        source_pot_csv=options.source_pot_csv,
+                        common_me_pot_csv=options.common_me_pot_csv,
+                        source_pot_response=options.source_pot_response,
+                        target_pot_response=options.target_pot_response,
+                        pot_test_baseline=options.pot_test_baseline,
                 )
         except OSError as e:
                 print("Couldn't open your cross-section file: '%s'" % options.xsec_file, file=sys.stderr)

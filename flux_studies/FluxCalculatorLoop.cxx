@@ -1,3 +1,5 @@
+#include <stdexcept>
+#include <limits>
 #include <iostream>
 #include <vector>
 #include <string>
@@ -13,6 +15,35 @@
 
 namespace
 {
+// ROOT keeps branch addresses between calls. Clear them on entry and on every
+// exit, including exceptions, before the next Python Draw/event-loop pass.
+template<class Chain>
+class BranchIOGuard {
+public:
+  explicit BranchIOGuard(Chain* chain) : chain_(chain) {
+    chain_->ResetBranchAddresses();
+  }
+  BranchIOGuard(const BranchIOGuard&) = delete;
+  BranchIOGuard& operator=(const BranchIOGuard&) = delete;
+  ~BranchIOGuard() { chain_->ResetBranchAddresses(); }
+
+  template<class T>
+  void bind(const std::string& name, T* address) {
+    if (!chain_->GetBranch(name.c_str())) {
+      throw std::runtime_error("Missing required tuple branch: " + name);
+    }
+    chain_->SetBranchStatus(name.c_str(), 1);
+    const int status = chain_->SetBranchAddress(name.c_str(), address);
+    if (status < 0) {
+      throw std::runtime_error("Cannot bind tuple branch " + name +
+                               "; ROOT status=" + std::to_string(status));
+    }
+  }
+
+private:
+  Chain* chain_;
+};
+
   const int kBeamFocusTuple    = 0;
   const int kBeamFocusFlat     = 1;
   const int kBeamFocusResponse = 2;
@@ -54,12 +85,14 @@ void FluxCalculatorLoop::EventLoop(
   int beamFocusMode,
   const std::vector<double>& flatBeamFocusWeights,
   const std::vector<double>& beamFocusEnergyEdges,
-  const std::vector<double>& beamFocusResponseWeights
+  const std::vector<double>& beamFocusResponseWeights,
+  const std::vector<double>& potCorrections
 )
 {
-  double cvVal;
-  double cvWeight;
-  int nuParentID;
+  BranchIOGuard<TChain> io(chain);
+  double cvVal = std::numeric_limits<double>::quiet_NaN();
+  double cvWeight = std::numeric_limits<double>::quiet_NaN();
+  int nuParentID = 0;
 
   double* combinedWeights = nullptr;
 
@@ -79,7 +112,7 @@ void FluxCalculatorLoop::EventLoop(
                                                 it_band != vertErrorBandNames.end();
                                                 ++it_band) {
 
-    universeWeights[*it_band] = new double[1000];
+    universeWeights[*it_band] = new double[1000]();
 
     const std::string wgtName = "mc_wgt_" + *it_band;
 
@@ -87,11 +120,11 @@ void FluxCalculatorLoop::EventLoop(
     const bool isIntScaled = (*it_band == "Flux_BeamFocus" || *it_band == "ppfx1_Total");
 
     if (isIntScaled) {
-      universeWeightsInt[*it_band] = new int[1000];
-      chain->SetBranchAddress(wgtName.c_str(), universeWeightsInt[*it_band]);
+      universeWeightsInt[*it_band] = new int[1000]();
+      io.bind(wgtName, universeWeightsInt[*it_band]);
     }
     else {
-      chain->SetBranchAddress(wgtName.c_str(), universeWeights[*it_band]);
+      io.bind(wgtName, universeWeights[*it_band]);
     }
 
 
@@ -113,7 +146,9 @@ void FluxCalculatorLoop::EventLoop(
 
     if (chain->GetBranch(cvWeightContributor.c_str()) != nullptr) {
       cvWeightContributions[*it_band] = 1.0;
-      chain->SetBranchAddress(cvWeightContributor.c_str(), &(cvWeightContributions[*it_band]));
+      io.bind(cvWeightContributor, &(cvWeightContributions[*it_band]));
+    } else {
+      throw std::runtime_error("Missing component CV branch: " + cvWeightContributor);
     }
   }
 
@@ -153,6 +188,14 @@ void FluxCalculatorLoop::EventLoop(
   * universe count. PPFX is intentionally not shifted.
   */
   const unsigned int normalizedBeamOffset = beamUniverseOffset % nCombinedUniv;
+  if (!potCorrections.empty() && potCorrections.size() != nCombinedUniv) {
+    throw std::runtime_error("POT correction vector does not match universe count");
+  }
+  for (double value : potCorrections) {
+    if (!std::isfinite(value) || value <= 0.) {
+      throw std::runtime_error("Invalid POT correction factor");
+    }
+  }
   combinedWeights = new double[nCombinedUniv];
 
 
@@ -330,9 +373,9 @@ void FluxCalculatorLoop::EventLoop(
 
   int nanCount = 0;
 
-  chain->SetBranchAddress(branchName.c_str(), &cvVal);
-  chain->SetBranchAddress("mc_cvweight_total", &cvWeight);
-  chain->SetBranchAddress("mc_fr_nuParentID", &nuParentID);
+  io.bind(branchName.c_str(), &cvVal);
+  io.bind("mc_cvweight_total", &cvWeight);
+  io.bind("mc_fr_nuParentID", &nuParentID);
 
   std::map<int, int> parent_freq;
 
@@ -406,7 +449,9 @@ void FluxCalculatorLoop::EventLoop(
     }
 
     const unsigned long long entrynum = evtList->GetEntry(i);
-    chain->GetEntry(entrynum);
+    if (chain->GetEntry(entrynum) <= 0) {
+      throw std::runtime_error("Failed to read selected tuple entry " + std::to_string(entrynum));
+    }
 
     /*
     * P8 CHANGE:
@@ -514,7 +559,7 @@ void FluxCalculatorLoop::EventLoop(
      *     Externally supplied energy-dependent relative weight for
      *     LE right-sign electron species. Use directly.
      */
-    const auto getBeamFocusRelative =
+    const auto getOriginalBeamFocusRelative =
       [&](unsigned int outputUniverse, double energyGeV) -> double
       {
         const unsigned int sourceUniverse =
@@ -566,6 +611,12 @@ void FluxCalculatorLoop::EventLoop(
         return
           universeWeights["Flux_BeamFocus"][sourceUniverse] /
           beamCVContr;
+      };
+
+    const auto getBeamFocusRelative =
+      [&](unsigned int outputUniverse, double energyGeV) -> double {
+        return getOriginalBeamFocusRelative(outputUniverse, energyGeV)
+             * (potCorrections.empty() ? 1.0 : potCorrections[outputUniverse]);
       };
 
     /*

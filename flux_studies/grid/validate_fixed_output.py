@@ -5,7 +5,8 @@ import json
 import math
 from pathlib import Path
 
-from pot_correlation import read_pulls, replacement_factors, csv_record
+# Use the correction implementation exported by the ORIGINAL production driver.
+from compute_flux import read_pulls, replacement_factors, csv_record
 
 
 def main():

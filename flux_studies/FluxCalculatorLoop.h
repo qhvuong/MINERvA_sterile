@@ -17,6 +17,9 @@ public:
     FluxCalculatorLoop() {};
     virtual ~FluxCalculatorLoop() {};
 
+    // Lets the Python driver reject a stale pre-fix shared library.
+    unsigned int POTCorrectionVersion() const { return 1; }
+
     void EventLoop(
         TChain* chain,
         const TEventList* evtList,
@@ -31,6 +34,8 @@ public:
         const std::vector<double>& beamFocusEnergyEdges =
             std::vector<double>(),
         const std::vector<double>& beamFocusResponseWeights =
+            std::vector<double>(),
+        const std::vector<double>& potCorrections =
             std::vector<double>()
     );
 };

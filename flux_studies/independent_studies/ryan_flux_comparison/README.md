@@ -8,7 +8,7 @@ Extract this ZIP under `$CCNUEROOT/studies`, then run in the ROOT/PlotUtils anal
 
 ```bash
 cd "$CCNUEROOT"
-OPENBLAS_NUM_THREADS=1 python -u flux_studies/ryan_flux_comparison/compare_ryan_le_fluxes.py \
+OPENBLAS_NUM_THREADS=1 python -u flux_studies/independent_studies/ryan_flux_comparison/compare_ryan_le_fluxes.py \
   --ours-dir /exp/minerva/data/users/qvuong/flux_studies/producedFluxes_p8_LE_newElectronResponse \
   --output /exp/minerva/data/users/qvuong/flux_studies/ryan_comparison_v1
 ```

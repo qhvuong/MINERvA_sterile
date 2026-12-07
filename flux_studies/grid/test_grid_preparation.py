@@ -52,7 +52,7 @@ class GridTests(unittest.TestCase):
     def test_bundle_and_worker_are_portable_and_no_submission_occurs(self):
         here=Path(__file__).resolve().parent
         with tempfile.TemporaryDirectory() as td:
-            root=Path(td);repo=root/'repo';prefix=root/'opt';kit=root/'kit'
+            root=Path(td);repo=root/'repo';prefix=root/'opt';kit=repo/'flux_studies'
             repo.mkdir();prefix.mkdir();kit.mkdir();(repo/'file_option').mkdir()
             package=root/'PlotUtils';package.mkdir()
             (package/'__init__.py').write_text('import LoadPlotUtilsLib\n')
@@ -64,16 +64,15 @@ class GridTests(unittest.TestCase):
                          'etc/MParamFiles/data/GENIE/spline_files/gxspl-nuclear-MINERVA_Full_v2126.root']:
                 p=prefix/name;p.parent.mkdir(parents=True,exist_ok=True);p.write_text('fixture')
             (prefix/'lib/link.so').symlink_to(prefix/'lib/libMAT.so')
-            for name in ['compute_flux_pot_fixed.py','pot_correlation.py',
-                         'POTFixedFluxCalculatorLoop.cxx','POTFixedFluxCalculatorLoop.h',
-                         'BranchIOGuard.h','validate_fixed_output.py']:
-                (kit/name).write_text('ROOT.TH1.AddDirectory(False)\n# "fkO"\n# FLAT_SOURCE_NATIVE_ME\n')
+            for name in ['compute_flux.py', 'FluxCalculatorLoop.cxx', 'FluxCalculatorLoop.h',
+                         'Makefile', 'LinkDef.h']:
+                (kit/name).write_text('# ROOT.TH1.AddDirectory(False)\n# FLAT_SOURCE_NATIVE_ME\n# POTCorrectionVersion potCorrections\n# def replacement_factors(\n')
             for pl in ['le1','le5','me1D','me5A']:
                 (repo/'file_option'/('playlist_mc'+pl+'p8.txt')).write_text('root://one\nroot://two\n')
             for f in ['le.csv','me.csv','response.root']:(root/f).write_text('fixture')
             for f in ['fhc.csv', 'rhc.csv']:(root/f).write_text('fixture')
             command=[sys.executable,str(here/'prepare_grid.py'), '--repo',str(repo),
-                     '--prefix',str(prefix),'--calculator-kit',str(kit),
+                     '--prefix',str(prefix),
                      '--plotutils-python-dir',str(package),
                      '--work-dir',str(root/'prepared'),'--stage-dir',str(root/'stage'),
                      '--output-dir',str(root/'hists'),'--log-dir',str(root/'logs'),
@@ -86,9 +85,16 @@ class GridTests(unittest.TestCase):
             self.assertIn('Nothing was submitted',result.stdout)
             manifest=json.loads((root/'prepared/POTflux/manifest.json').read_text())
             self.assertEqual(len(manifest['tasks']),6)
+            self.assertEqual(manifest['resources']['hours'],3)
+            self.assertIn('code/compute_flux.py',manifest['sha256'])
             self.assertTrue(all(t['input_files']==1 for t in manifest['tasks']))
             with tarfile.open(next((root/'stage').glob('*.tar.gz'))) as tar:
-                self.assertIn('POTflux/code/compute_flux_pot_fixed.py',tar.getnames())
+                self.assertIn('POTflux/code/compute_flux.py',tar.getnames())
+                self.assertIn('POTflux/code/FluxCalculatorLoop.cxx',tar.getnames())
+                self.assertIn('POTflux/code/FluxCalculatorLoop.h',tar.getnames())
+                self.assertIn('POTflux/code/Makefile',tar.getnames())
+                self.assertNotIn('POTflux/code/compute_flux_pot_fixed.py',tar.getnames())
+                self.assertNotIn('POTflux/code/libFluxLoop.so',tar.getnames())
                 self.assertIn('POTflux/python/PlotUtils/LoadPlotUtilsLib.py',tar.getnames())
                 self.assertIn('POTflux/assets/flat_beamfocus_FHC.csv',tar.getnames())
                 self.assertIn('POTflux/assets/flat_beamfocus_RHC.csv',tar.getnames())
@@ -104,6 +110,12 @@ class GridTests(unittest.TestCase):
             self.assertEqual(imported.stdout.strip(),'fixture')
             wrapper=(root/'prepared/worker.sh').read_text()
             self.assertIn('set -eo pipefail',wrapper)
+            self.assertIn('make -C',wrapper)
+            self.assertIn('root-config --cflags',wrapper)
+            self.assertIn('-I$MINERVA_PREFIX/include',wrapper)
+            runner=(unpacked/'POTflux/run_grid_task.py').read_text()
+            self.assertIn("root/'code/compute_flux.py'",runner)
+            self.assertNotIn('compute_flux_pot_fixed.py',runner)
             self.assertIn('--task-index "$PROCESS"',wrapper)
             self.assertIn('$MINERVA_PREFIX/lib/python:',wrapper)
             self.assertIn('$CONDOR_DIR_INPUT/POTflux/python/PlotUtils:',wrapper)

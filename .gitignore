@@ -26,3 +26,9 @@ runningNotes/
 
 # Generated flux-calculator build files
 /flux_studies/pot_correlation_fix/build_pot_fixed/
+
+# Generated flux-library build files
+/flux_studies/*.o
+/flux_studies/*.so
+/flux_studies/*_rdict.pcm
+/flux_studies/FluxDict.cxx

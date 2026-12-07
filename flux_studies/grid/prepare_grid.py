@@ -1,5 +1,6 @@
 """Build a self-contained grid bundle and submission command. Never submits."""
 import argparse
+import ast
 import getpass
 import hashlib
 import json
@@ -47,8 +48,6 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument('--repo', type=Path, required=True)
     ap.add_argument('--prefix', type=Path, required=True, help='Installed opt prefix')
-    ap.add_argument('--calculator-kit', type=Path,
-                    help='Default: repo/flux_studies/pot_correlation_fix')
     ap.add_argument('--plotutils-python-dir', type=Path,
                     help='PlotUtils directory containing __init__.py and LoadPlotUtilsLib.py; auto-detected by default')
     ap.add_argument('--work-dir', type=Path, required=True, help='New local preparation directory')
@@ -57,18 +56,18 @@ def main():
     ap.add_argument('--log-dir', type=Path, required=True, help='PNFS destination for logs')
     ap.add_argument('--sample', action='append', required=True, help='Repeat PLAYLIST:species')
     ap.add_argument('--files', default='1', help='Files per task; default 1, or all')
-    ap.add_argument('--le-pulls', type=Path, default=Path('/exp/minerva/app/users/qvuong/FluxAna/LE_BeamFocus_dial_pulls_1000.csv'))
-    ap.add_argument('--me-pulls', type=Path, default=Path('/exp/minerva/app/users/rhowell/AL9_test/CC-NuE-XSec/flux_studies/ME_BeamFocus_dial_pulls_1000.csv'))
+    ap.add_argument('--le-pulls', type=Path, required=True, help='Reviewed LE pull table; can use the saved full-production bundle')
+    ap.add_argument('--me-pulls', type=Path, required=True, help='Reviewed common ME pull table; no dependency on another working area')
     ap.add_argument('--le-response', type=Path, default=Path('/exp/minerva/app/users/qvuong/FluxAna/LE_BeamFocus_universes_nue.root'))
     ap.add_argument('--fhc-flat', type=Path, default=Path('/exp/minerva/data/users/qvuong/flux_studies/flat_beamfocus_outputs_FV/FHC/flat_beamfocus_FHC.csv'))
     ap.add_argument('--rhc-flat', type=Path, default=Path('/exp/minerva/data/users/qvuong/flux_studies/flat_beamfocus_outputs_FV/RHC/flat_beamfocus_RHC.csv'))
     ap.add_argument('--memory-mb', type=int, default=4000)
-    ap.add_argument('--hours', type=int, default=36)
+    ap.add_argument('--hours', type=int, default=3, help='Requested lifetime; override for full-playlist tasks')
     a = ap.parse_args()
     if a.memory_mb < 1 or a.hours < 1:
         ap.error('Memory and lifetime must be positive')
     repo, prefix = a.repo.resolve(), a.prefix.resolve()
-    kit = (a.calculator_kit or repo/'flux_studies/pot_correlation_fix').resolve()
+    calculator_dir = repo/'flux_studies'
     plotutils_python = locate_plotutils(a.plotutils_python_dir,
         [repo.parent/'MAT/python', prefix/'lib/python', prefix/'python'])
     print('PlotUtils Python package:', plotutils_python, flush=True)
@@ -76,16 +75,20 @@ def main():
     labels = [t['playlist']+'_'+t['species'] for t in tasks]
     if len(labels) != len(set(labels)):
         raise ValueError('Duplicate tasks would produce colliding output names')
-    required = ['compute_flux_pot_fixed.py', 'pot_correlation.py',
-                'POTFixedFluxCalculatorLoop.cxx', 'POTFixedFluxCalculatorLoop.h',
-                'BranchIOGuard.h', 'validate_fixed_output.py']
+    required = ['compute_flux.py', 'FluxCalculatorLoop.cxx', 'FluxCalculatorLoop.h',
+                'Makefile', 'LinkDef.h']
     for name in required:
-        if not (kit/name).is_file(): raise FileNotFoundError(kit/name)
-    calculator = (kit/'compute_flux_pot_fixed.py').read_text()
-    if 'ROOT.TH1.AddDirectory(False)' not in calculator or '"fkO"' not in calculator:
-        raise ValueError('Install the tested branch/ownership-fixed calculator kit first')
-    if any(t['flat_file'] for t in tasks) and 'FLAT_SOURCE_NATIVE_ME' not in calculator:
-        raise ValueError('Install the updated calculator kit with flat native-ME POT support')
+        if not (calculator_dir/name).is_file():
+            raise FileNotFoundError(calculator_dir/name)
+    calculator = (calculator_dir/'compute_flux.py').read_text()
+    ast.parse(calculator)
+    for marker in ('def replacement_factors(', 'FLAT_SOURCE_NATIVE_ME',
+                   'ROOT.TH1.AddDirectory(False)', 'POTCorrectionVersion'):
+        if marker not in calculator:
+            raise ValueError('Original compute_flux.py lacks the validated integration: '+marker)
+    header = (calculator_dir/'FluxCalculatorLoop.h').read_text()
+    if 'POTCorrectionVersion' not in header or 'potCorrections' not in header:
+        raise ValueError('Original FluxCalculatorLoop.h lacks the POT correction API')
     for p in [repo/'setup.sh', prefix/'lib', prefix/'include', prefix/'bin/setup_MAT.sh',
               prefix/'bin/setup_MAT-MINERvA.sh', prefix/'bin/setup_UnfoldUtils.sh',
               a.le_pulls, a.me_pulls]:
@@ -114,7 +117,9 @@ def main():
     (payload/'python').mkdir()
     shutil.copytree(plotutils_python, payload/'python/PlotUtils',
                     ignore=shutil.ignore_patterns('__pycache__', '*.pyc', '.git', 'CVS'))
-    for name in required: shutil.copy2(kit/name, payload/'code'/name)
+    for name in required:
+        shutil.copy2(calculator_dir/name, payload/'code'/name)
+    shutil.copy2(Path(__file__).with_name('validate_fixed_output.py'), payload/'code/validate_fixed_output.py')
     shutil.copy2(repo/'setup.sh', payload/'setup_analysis.sh')
     shutil.copy2(Path(__file__).with_name('run_grid_task.py'), payload/'run_grid_task.py')
     shutil.copy2(a.le_pulls, payload/'assets/LE_pulls.csv')
@@ -129,13 +134,14 @@ def main():
         task['filelist'] = 'filelists/playlist_mc'+task['playlist'].lower()+'p8_'+task['species']+'.txt'
         (payload/task['filelist']).write_text('\n'.join(files)+'\n')
         task['input_files'] = len(files)
-    manifest = dict(version=2, tasks=tasks, files_per_task=a.files,
+    manifest = dict(version=3, tasks=tasks, files_per_task=a.files,
                     plotutils_python_source=str(plotutils_python),
                     resources=dict(memory_mb=a.memory_mb, hours=a.hours, processes=len(tasks)),
                     output_dir=str(a.output_dir.resolve()), log_dir=str(a.log_dir.resolve()),
-                    source_prefix=str(prefix),
+                    source_prefix=str(prefix), calculator_source=str(calculator_dir),
+                    calculator='original compute_flux.py and FluxCalculatorLoop; built on worker',
                     reference='Ryan gridFlux.py EL9/Spack/jobsub method; separate task per playlist/species',
-                    qualification='Pilot preparation; grid runtime and cross-sample covariance remain to be validated',
+                    qualification='Original-driver grid preparation; validate one pilot before new full production',
                     sha256={str(p.relative_to(payload)): sha(p)
                             for p in payload.rglob('*') if p.is_file()})
     (payload/'manifest.json').write_text(json.dumps(manifest, indent=2)+'\n')
@@ -194,6 +200,11 @@ export LD_LIBRARY_PATH="$MINERVA_PREFIX/lib:${ROOTSYS}/lib/root:${LD_LIBRARY_PAT
 export PYTHONPATH="$CONDOR_DIR_INPUT/POTflux/python:$CONDOR_DIR_INPUT/POTflux/python/PlotUtils:$MINERVA_PREFIX/lib/python:$MINERVA_PREFIX/lib:$MINERVA_PREFIX/python:${PYTHONPATH:-}"
 export ROOT_INCLUDE_PATH="$MINERVA_PREFIX/include:${ROOT_INCLUDE_PATH:-}"
 export OPENBLAS_NUM_THREADS=1
+# Compile the snapshotted ORIGINAL sources inside this worker's private scratch.
+# Override the old Makefile's site-specific include path without modifying it.
+make -C "$CONDOR_DIR_INPUT/POTflux/code" -B \
+  CXXFLAGS="-O2 -Wall -fPIC $(root-config --cflags) -I. -I$MINERVA_PREFIX/include" \
+  libFluxLoop.so
 python - <<'POT_PY_CHECK'
 import ROOT
 import PlotUtils
