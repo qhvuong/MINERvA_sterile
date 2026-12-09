@@ -12,7 +12,7 @@ CONFIG=os.environ["PYTHONPATH"].split(":")[0].split("/")[-1]
 def createTarball(outDir):
   found = os.path.isfile(outDir)
   if(not found):
-    cmd = "tar --exclude='%s/studies/fsi' --exclude='%s/fsi_*' --exclude='%s/.git' -czf %s -C %s %s"%(MacroName, MacroName, MacroName, outDir, baseDir+"../", "{} {}".format(MacroName,MAT))# remove /Ana/CCNuE from baseDir bc want to tar the release.
+    cmd = "tar --exclude='%s/studies/fsi' --exclude='%s/fsi_*' --exclude='%s/.git' --exclude='%s/oscillations' -czf %s -C %s %s"%(MacroName, MacroName, MacroName, MacroName, outDir, baseDir+"../", "{} {}".format(MacroName,MAT))# remove /Ana/CCNuE from baseDir bc want to tar the release.
     print(cmd)
     # os.system(cmd)
     subprocess.run(cmd, shell=True, check=True)
