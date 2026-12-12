@@ -1,6 +1,6 @@
 ROOTCFLAGS := $(shell root-config --cflags)
 ROOTLIBS   := $(shell root-config --libs)
-CXXFLAGS := -O2 -Wall -fPIC $(ROOTCFLAGS) -I. -I/exp/minerva/app/users/qvuong/MAT_AL9/opt/include
+CXXFLAGS := -O2 -Wall -fPIC $(ROOTCFLAGS) -I. -I${CCNUEROOT}/../opt/include
 LDFLAGS    := $(ROOTLIBS)
 
 DICT_NAME := FluxDict

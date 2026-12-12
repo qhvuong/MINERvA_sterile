@@ -15,6 +15,9 @@ from grid_plan import sample_config
 from stage_plotutils_python import locate_plotutils
 
 
+ASSET_DIR = Path(__file__).resolve().parents[1] / 'assets'
+
+
 def sha(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
@@ -56,11 +59,11 @@ def main():
     ap.add_argument('--log-dir', type=Path, required=True, help='PNFS destination for logs')
     ap.add_argument('--sample', action='append', required=True, help='Repeat PLAYLIST:species')
     ap.add_argument('--files', default='1', help='Files per task; default 1, or all')
-    ap.add_argument('--le-pulls', type=Path, required=True, help='Reviewed LE pull table; can use the saved full-production bundle')
-    ap.add_argument('--me-pulls', type=Path, required=True, help='Reviewed common ME pull table; no dependency on another working area')
-    ap.add_argument('--le-response', type=Path, default=Path('/exp/minerva/app/users/qvuong/FluxAna/LE_BeamFocus_universes_nue.root'))
-    ap.add_argument('--fhc-flat', type=Path, default=Path('/exp/minerva/data/users/qvuong/flux_studies/flat_beamfocus_outputs_FV/FHC/flat_beamfocus_FHC.csv'))
-    ap.add_argument('--rhc-flat', type=Path, default=Path('/exp/minerva/data/users/qvuong/flux_studies/flat_beamfocus_outputs_FV/RHC/flat_beamfocus_RHC.csv'))
+    ap.add_argument('--le-pulls', type=Path, default=ASSET_DIR / 'LE_pulls.csv', help='Reviewed LE pull table; can use the saved full-production bundle')
+    ap.add_argument('--me-pulls', type=Path, default=ASSET_DIR / 'ME_pulls.csv', help='Reviewed common ME pull table; no dependency on another working area')
+    ap.add_argument('--le-response', type=Path, default=ASSET_DIR / 'LE_BeamFocus_universes_nue.root')
+    ap.add_argument('--fhc-flat', type=Path, default=ASSET_DIR / 'flat_beamfocus_FHC.csv')
+    ap.add_argument('--rhc-flat', type=Path, default=ASSET_DIR / 'flat_beamfocus_RHC.csv')
     ap.add_argument('--memory-mb', type=int, default=4000)
     ap.add_argument('--hours', type=int, default=3, help='Requested lifetime; override for full-playlist tasks')
     a = ap.parse_args()

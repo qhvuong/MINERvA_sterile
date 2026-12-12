@@ -2,21 +2,23 @@
 
 set -euo pipefail
 
-COMPUTE_FLUX="compute_flux.py"
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+ASSET_DIR="$SCRIPT_DIR/assets"
+COMPUTE_FLUX="$SCRIPT_DIR/compute_flux.py"
 NUNIV=1000
 
 FHC_OFFSET=509
 RHC_OFFSET=811
 
-ME_FHC_OFFSET=137
+ME_FHC_OFFSET=0
 ME_RHC_OFFSET=677
 
-FHC_FLAT="/exp/minerva/data/users/qvuong/flux_studies/flat_beamfocus_outputs_FV/FHC/flat_beamfocus_FHC.csv"
-RHC_FLAT="/exp/minerva/data/users/qvuong/flux_studies/flat_beamfocus_outputs_FV/RHC/flat_beamfocus_RHC.csv"
+FHC_FLAT="${ASSET_DIR}/flat_beamfocus_FHC.csv"
+RHC_FLAT="${ASSET_DIR}/flat_beamfocus_RHC.csv"
 
-BEAMFOCUS_RESPONSE="/exp/minerva/app/users/qvuong/FluxAna/LE_BeamFocus_universes_nue.root"
+BEAMFOCUS_RESPONSE="${ASSET_DIR}/LE_BeamFocus_universes_nue.root"
 
-FILEDIR="../file_option"
+FILEDIR="$SCRIPT_DIR/../file_option"
 
 usage() {
     echo "Usage:"
@@ -51,7 +53,7 @@ case "${PLAYLIST}" in
         MODE_FLAG="--FHC"
         OFFSET="${FHC_OFFSET}"
         FLAT_CSV="${FHC_FLAT}"
-        OUTDIR="/exp/minerva/data/users/qvuong/flux_studies/producedFluxes_p8_LE_newElectronResponse"
+        OUTDIR="${FLUX_OUTPUT_DIR:?Set FLUX_OUTPUT_DIR to the intended output directory}"
         ;;
 
     # -------------------------
@@ -63,7 +65,7 @@ case "${PLAYLIST}" in
         MODE_FLAG="--RHC"
         OFFSET="${RHC_OFFSET}"
         FLAT_CSV="${RHC_FLAT}"
-        OUTDIR="/exp/minerva/data/users/qvuong/flux_studies/producedFluxes_p8_LE_newElectronResponse"
+        OUTDIR="${FLUX_OUTPUT_DIR:?Set FLUX_OUTPUT_DIR to the intended output directory}"
         ;;
 
     # -------------------------
@@ -75,7 +77,7 @@ case "${PLAYLIST}" in
         MODE_FLAG="--FHC"
         OFFSET="${ME_FHC_OFFSET}"
         FLAT_CSV=""
-        OUTDIR="/exp/minerva/data/users/qvuong/flux_studies/producedFluxes_p8_ME_BFoffset137_677"
+        OUTDIR="${FLUX_OUTPUT_DIR:?Set FLUX_OUTPUT_DIR to the intended output directory}"
         ;;
 
     ME5*|ME6*)
@@ -84,7 +86,7 @@ case "${PLAYLIST}" in
         MODE_FLAG="--RHC"
         OFFSET="${ME_RHC_OFFSET}"
         FLAT_CSV=""
-        OUTDIR="/exp/minerva/data/users/qvuong/flux_studies/producedFluxes_p8_ME_BFoffset137_677"
+        OUTDIR="${FLUX_OUTPUT_DIR:?Set FLUX_OUTPUT_DIR to the intended output directory}"
         ;;
 
     *)
@@ -273,6 +275,11 @@ echo
 # Build compute_flux command
 # ============================================================
 
+SOURCE_POT_CSV="$ASSET_DIR/ME_pulls.csv"
+if [ "$ERA" = "LE" ] && [ "$BEAMFOCUS_SOURCE" != "flat" ]; then
+    SOURCE_POT_CSV="$ASSET_DIR/LE_pulls.csv"
+fi
+
 CMD=(
     python -u "${COMPUTE_FLUX}"
     "${MODE_FLAG}"
@@ -282,6 +289,10 @@ CMD=(
     --use_meta_tree
     --calc_errors
     --n_universes "${NUNIV}"
+    --source-pot-csv "${SOURCE_POT_CSV}"
+    --common-me-pot-csv "${ASSET_DIR}/ME_pulls.csv"
+    --source-pot-response 0.02
+    --target-pot-response 0.02
     --beam_universe_offset "${OFFSET}"
     --output_file "${OUTPUT}"
 )

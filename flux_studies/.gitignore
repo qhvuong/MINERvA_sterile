@@ -1,0 +1,12 @@
+
+__pycache__/
+*.pyc
+*.o
+*.so
+*.pcm
+/FluxDict.cxx
+!/assets/LE_pulls.csv
+!/assets/ME_pulls.csv
+!/assets/flat_beamfocus_FHC.csv
+!/assets/flat_beamfocus_RHC.csv
+!/assets/LE_BeamFocus_universes_nue.root
