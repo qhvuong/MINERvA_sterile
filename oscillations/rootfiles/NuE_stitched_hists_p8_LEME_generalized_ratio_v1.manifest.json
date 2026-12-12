@@ -1,0 +1,186 @@
+{
+  "version": 1,
+  "input_set": "p8_v4p3p1_LECC_LEME_Nueel",
+  "n_flux_universes": 1000,
+  "samples": [
+    {
+      "key": "fhc_elastic",
+      "name": "fhc_elastic",
+      "beam": "fhc",
+      "era": "LE",
+      "kind": "elastic",
+      "title": "LE FHC #nu+e"
+    },
+    {
+      "key": "fhc_ccnue",
+      "name": "fhc_nue_selection",
+      "beam": "fhc",
+      "era": "LE",
+      "kind": "electron",
+      "title": "LE FHC CC electron"
+    },
+    {
+      "key": "rhc_ccnuebar",
+      "name": "rhc_nue_selection",
+      "beam": "rhc",
+      "era": "LE",
+      "kind": "electron",
+      "title": "LE RHC CC electron"
+    },
+    {
+      "key": "fhc_ccnumu",
+      "name": "fhc_numu_selection",
+      "beam": "fhc",
+      "era": "LE",
+      "kind": "muon",
+      "title": "LE FHC CC muon"
+    },
+    {
+      "key": "rhc_ccnumubar",
+      "name": "rhc_numu_selection",
+      "beam": "rhc",
+      "era": "LE",
+      "kind": "muon",
+      "title": "LE RHC CC muon"
+    },
+    {
+      "key": "fhc_elastic_me",
+      "name": "fhc_elastic_me",
+      "beam": "fhc",
+      "era": "ME",
+      "kind": "elastic",
+      "title": "ME FHC #nu+e"
+    },
+    {
+      "key": "rhc_elastic_me",
+      "name": "rhc_elastic_me",
+      "beam": "rhc",
+      "era": "ME",
+      "kind": "elastic",
+      "title": "ME RHC #nu+e"
+    },
+    {
+      "key": "fhc_ccnumu_me",
+      "name": "fhc_numu_selection_me",
+      "beam": "fhc",
+      "era": "ME",
+      "kind": "muon",
+      "title": "ME FHC CC muon"
+    },
+    {
+      "key": "rhc_ccnumubar_me",
+      "name": "rhc_numu_selection_me",
+      "beam": "rhc",
+      "era": "ME",
+      "kind": "muon",
+      "title": "ME RHC CC muon"
+    }
+  ],
+  "ratio_pairs": [
+    {
+      "name": "fhc_ratio",
+      "numerator": "fhc_numu_selection",
+      "denominator": "fhc_nue_selection",
+      "beam": "fhc",
+      "era": "LE"
+    },
+    {
+      "name": "rhc_ratio",
+      "numerator": "rhc_numu_selection",
+      "denominator": "rhc_nue_selection",
+      "beam": "rhc",
+      "era": "LE"
+    }
+  ],
+  "input_paths": {
+    "fhc_elastic": {
+      "prediction": "/exp/minerva/data/users/qvuong/nueel_prediction_studies/unified_20261207_092213/LE_FHC_tomalak_gauss.root",
+      "prediction_hist_prefix": "h_nue_elastic_",
+      "flux_oscillation_model": "/exp/minerva/data/users/qvuong/nueel_prediction_studies/unified_20261207_092213/LE_FHC_tomalak_gauss_templates.npz",
+      "electron_resolution_approximation": "identity"
+    },
+    "fhc_ccnue": {
+      "data": "/exp/minerva/data/users/qvuong/nu_e/kin_dist_dataleFHC_CCnue_FullCuts_finalFlux_v4p3p1_MAD.root",
+      "mc": "/exp/minerva/data/users/qvuong/nu_e/kin_dist_mcleFHC_CCnue_FullCuts_finalFlux_v4p3p1_MAD.root",
+      "bkgfit": "/exp/minerva/data/users/qvuong/nu_e/bkgfit_leFHC_N4_tune_CCnue_FullCuts_finalFlux_v4p3p1_MAD.root",
+      "swap_mc": "/exp/minerva/data/users/qvuong/nu_e_swapped/kin_dist_mcleFHC_CCnueswap_FullCuts_finalFlux_v4p3p1_MAD.root"
+    },
+    "rhc_ccnuebar": {
+      "data": "/exp/minerva/data/users/qvuong/antinu_e/kin_dist_datale5_CCnuebar_FullCuts_finalFlux_v4p3p1_MAD.root",
+      "mc": "/exp/minerva/data/users/qvuong/antinu_e/kin_dist_mcle5_CCnuebar_FullCuts_finalFlux_v4p3p1_MAD.root",
+      "bkgfit": "/exp/minerva/data/users/qvuong/antinu_e/bkgfit_le5_N4_tune_CCnuebar_FullCuts_finalFlux_v4p3p1_MAD.root",
+      "swap_mc": "/exp/minerva/data/users/qvuong/antinu_e_swapped/kin_dist_mcle5_CCnuebarswap_FullCuts_finalFlux_v4p3p1_MAD.root"
+    },
+    "fhc_ccnumu": {
+      "data": "/exp/minerva/data/users/qvuong/studies/LE_CCmu_rebinned_v1/kin_dist_dataleFHC_CCnumu_FullCuts_finalFlux_v4p3p1_MAD.root",
+      "mc": "/exp/minerva/data/users/qvuong/studies/LE_CCmu_rebinned_v1/kin_dist_mcleFHC_CCnumu_FullCuts_finalFlux_v4p3p1_MAD.root"
+    },
+    "rhc_ccnumubar": {
+      "data": "/exp/minerva/data/users/qvuong/studies/LE_CCmu_rebinned_v1/kin_dist_datale5_CCnumubar_FullCuts_finalFlux_v4p3p1_MAD.root",
+      "mc": "/exp/minerva/data/users/qvuong/studies/LE_CCmu_rebinned_v1/kin_dist_mcle5_CCnumubar_FullCuts_finalFlux_v4p3p1_MAD.root"
+    },
+    "fhc_elastic_me": {
+      "prediction": "/exp/minerva/data/users/qvuong/nueel_prediction_studies/unified_20261207_092213/ME_FHC_tomalak_gauss.root",
+      "prediction_hist_prefix": "h_nue_elastic_",
+      "flux_oscillation_model": "/exp/minerva/data/users/qvuong/nueel_prediction_studies/unified_20261207_092213/ME_FHC_tomalak_gauss_templates.npz",
+      "electron_resolution_approximation": "identity"
+    },
+    "rhc_elastic_me": {
+      "prediction": "/exp/minerva/data/users/qvuong/nueel_prediction_studies/unified_20261207_092213/ME_RHC_tomalak_gauss.root",
+      "prediction_hist_prefix": "h_nue_elastic_",
+      "flux_oscillation_model": "/exp/minerva/data/users/qvuong/nueel_prediction_studies/unified_20261207_092213/ME_RHC_tomalak_gauss_templates.npz",
+      "electron_resolution_approximation": "identity"
+    },
+    "fhc_ccnumu_me": {
+      "data": "/exp/minerva/data/users/qvuong/nu_mu/kin_dist_datameFHC_CCnumu_FullCuts_finalFlux_v4p3p1_MAD.root",
+      "mc": "/exp/minerva/data/users/qvuong/nu_mu/kin_dist_mcmeFHC_CCnumu_FullCuts_finalFlux_v4p3p1_MAD.root"
+    },
+    "rhc_ccnumubar_me": {
+      "data": "/exp/minerva/data/users/qvuong/antinu_mu/kin_dist_datameRHC_CCnumubar_FullCuts_finalFlux_v4p3p1_MAD.root",
+      "mc": "/exp/minerva/data/users/qvuong/antinu_mu/kin_dist_mcmeRHC_CCnumubar_FullCuts_finalFlux_v4p3p1_MAD.root"
+    }
+  },
+  "keys": [
+    "fhc_elastic",
+    "fhc_nue_selection",
+    "rhc_nue_selection",
+    "fhc_numu_selection",
+    "rhc_numu_selection",
+    "fhc_elastic_me",
+    "rhc_elastic_me",
+    "fhc_numu_selection_me",
+    "rhc_numu_selection_me",
+    "fhc_ratio",
+    "rhc_ratio"
+  ],
+  "stitch_keys": [
+    "fhc_elastic",
+    "fhc_elastic_me",
+    "rhc_elastic_me",
+    "fhc_ratio",
+    "rhc_ratio",
+    "fhc_numu_selection",
+    "rhc_numu_selection",
+    "fhc_numu_selection_me",
+    "rhc_numu_selection_me"
+  ],
+  "titles": {
+    "fhc_elastic": "LE FHC #nu+e",
+    "fhc_imd": "FHC IMD",
+    "fhc_numu_selection": "LE FHC CC muon",
+    "fhc_nue_selection": "LE FHC CC electron",
+    "rhc_elastic": "RHC #nu+e",
+    "rhc_imd": "RHC IMD",
+    "rhc_numu_selection": "LE RHC CC muon",
+    "rhc_nue_selection": "LE RHC CC electron",
+    "fhc_elastic_me": "ME FHC #nu+e",
+    "rhc_elastic_me": "ME RHC #nu+e",
+    "fhc_numu_selection_me": "ME FHC CC muon",
+    "rhc_numu_selection_me": "ME RHC CC muon",
+    "fhc_ratio": "LE FHC CC #nu_{#mu}/#nu_{e} Ratio",
+    "rhc_ratio": "LE RHC CC #nu_{#mu}/#nu_{e} Ratio"
+  },
+  "output": "/exp/minerva/app/users/qvuong/MAT_AL9/CC-NuE-XSec/oscillations/rootfiles/NuE_stitched_hists_p8_LEME_generalized_ratio_v1.root",
+  "hist_config": "/exp/minerva/app/users/qvuong/MAT_AL9/CC-NuE-XSec/oscillations/HIST_CONFIG_p8_LEME_generalized_ratio_v1.json",
+  "stitched_bins": 116
+}

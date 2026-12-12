@@ -422,6 +422,39 @@ def GetNeutrinoTravelledLengthPDF(
 
 
 # The base universe, define functions to be used for all universes.
+# Construct XYZVector values in C++; repeated Python construction grows
+# native memory in the ROOT 6.28.12 environment used for this selection.
+if not ROOT.gInterpreter.Declare(r"""
+#ifndef MINERVA_SELECTION_MATH_V1
+#define MINERVA_SELECTION_MATH_V1
+#include "Math/Vector3D.h"
+namespace MinervaSelectionMathV1 {
+    ROOT::Math::XYZVector MakeXYZVector(double x, double y, double z) {
+        return ROOT::Math::XYZVector(x, y, z);
+    }
+}
+#endif
+"""):
+    raise RuntimeError("Could not declare the selection XYZVector factory")
+_make_xyzvector = ROOT.MinervaSelectionMathV1.MakeXYZVector
+
+
+# Reuse the nominal beam rotation instead of constructing it per call.
+_nominal_beam_rotation = None
+_nominal_beam_rotation_angle = None
+
+def _get_nominal_beam_rotation():
+    global _nominal_beam_rotation, _nominal_beam_rotation_angle
+    angle = float(SystematicsConfig.BEAM_ANGLE)
+    if _nominal_beam_rotation is None:
+        _nominal_beam_rotation = ROOT.Math.RotationX(angle)
+        _nominal_beam_rotation_angle = angle
+    elif angle != _nominal_beam_rotation_angle:
+        _nominal_beam_rotation.SetAngle(angle)
+        _nominal_beam_rotation_angle = angle
+    return _nominal_beam_rotation
+
+
 class CVPythonUniverse():
     is_pc = False
     def __init__(self, chain, nsigma = None): #nsigma is None for data because we don't shift data
@@ -1409,7 +1442,7 @@ class CVPythonUniverse():
                 if tpi >= pionKE:
                     pionKE = tpi
                     pimomentumvec = ROOT.TVector3(self.mc_FSPartPx[i], self.mc_FSPartPy[i],self.mc_FSPartPz[i])
-                    r = ROOT.Math.RotationX(SystematicsConfig.BEAM_ANGLE)
+                    r = _get_nominal_beam_rotation()
                     s=r(pimomentumvec)
                     deg_wrtb = s.Theta()
                     angle = deg_wrtb
@@ -1651,7 +1684,7 @@ class CVPythonUniverse():
             vtx_min_mm=-1200.0,
             vtx_max_mm=1200.0,
             keep_pmag=True,
-            make_vec=ROOT.Math.XYZVector,
+            make_vec=_make_xyzvector,
         )
 
         return p_det_corr
@@ -1668,7 +1701,7 @@ class CVPythonUniverse():
             else 0.0
         )
 
-        p_det = ROOT.Math.XYZVector(
+        p_det = _make_xyzvector(
             *tuple(list(electronp[0])[:3])
         ) * (1.0 + scale)
 
@@ -1677,7 +1710,7 @@ class CVPythonUniverse():
     # Angular-bias correction retained; EM energy shift omitted.
     def ElectronP3D_det_noEMshift(self):
         electronp = self.GetVecOfVecDouble("prong_part_E")
-        p_det = ROOT.Math.XYZVector(
+        p_det = _make_xyzvector(
             *tuple(list(electronp[0])[:3])
         )
 
@@ -1686,7 +1719,7 @@ class CVPythonUniverse():
     # Rotate corrected detector-coordinate momentum into beam coordinates.
     def ElectronP3D(self):
         p_det = self.ElectronP3D_det()
-        rotation = ROOT.Math.RotationX(SystematicsConfig.BEAM_ANGLE)
+        rotation = _get_nominal_beam_rotation()
         return rotation(p_det)
 
     # Direction correction preserves momentum magnitude.
@@ -1879,20 +1912,20 @@ class CVPythonUniverse():
         vy = self.GetVecElem("vtx", 1)
         vz = self.GetVecElem("vtx", 2)
 
-        v_det = ROOT.Math.XYZVector(vx, vy, vz)
+        v_det = _make_xyzvector(vx, vy, vz)
 
         # Rotate vertex into the "beam" coordinate convention, matching ElectronP3D()
-        r = ROOT.Math.RotationX(SystematicsConfig.BEAM_ANGLE)
+        r = _get_nominal_beam_rotation()
         v_beam = r(v_det)
 
         # Effective source point upstream along -z in BEAM coordinates
         # source_beam = (0, 0, -Lmm)
         # dir_beam    = v_beam - source_beam = (x, y, z + Lmm)
-        nu = ROOT.Math.XYZVector(v_beam.X(), v_beam.Y(), v_beam.Z() + Lmm)
+        nu = _make_xyzvector(v_beam.X(), v_beam.Y(), v_beam.Z() + Lmm)
 
         mag = nu.R()
         if mag <= 0:
-            return ROOT.Math.XYZVector(0, 0, 1)  # safe fallback (beam +z)
+            return _make_xyzvector(0, 0, 1)  # safe fallback (beam +z)
         return nu * (1.0 / mag)
 
 
@@ -1908,15 +1941,15 @@ class CVPythonUniverse():
         ez = self.NuDirUnitFromVertex(Lmm=Lmm)  # unit vector in beam coords
 
         # Pick a reference axis not (nearly) parallel to ez
-        yref = ROOT.Math.XYZVector(0, 1, 0)
+        yref = _make_xyzvector(0, 1, 0)
         if abs(ez.Dot(yref)) > 0.95:
-            yref = ROOT.Math.XYZVector(1, 0, 0)
+            yref = _make_xyzvector(1, 0, 0)
 
         ex = yref.Cross(ez)
         ex_mag = ex.R()
         if ex_mag <= 0:
             # extreme fallback
-            ex = ROOT.Math.XYZVector(1, 0, 0)
+            ex = _make_xyzvector(1, 0, 0)
             ex_mag = ex.R()
         ex = ex * (1.0 / ex_mag)
 
@@ -2114,7 +2147,7 @@ class CVPythonUniverse():
         py = self.GetVecElem(lepton_branch, 1)
         pz = self.GetVecElem(lepton_branch, 2)
 
-        p_det = ROOT.Math.XYZVector(px, py, pz)
+        p_det = _make_xyzvector(px, py, pz)
 
         p_raw = p_det.R()
 
@@ -2134,7 +2167,7 @@ class CVPythonUniverse():
         MinervaCoordSysTool::thetaWRTBeam().
         """
         p_det = self.MuonP3D_det()
-        rotation = ROOT.Math.RotationX(SystematicsConfig.BEAM_ANGLE)
+        rotation = _get_nominal_beam_rotation()
         return rotation(p_det)
 
     def MuonTheta(self):
@@ -2661,12 +2694,20 @@ class ElectronAngleShiftUniverse(CVSystematicUniverse):
     def ElectronP3D(self):
         p = super(ElectronAngleShiftUniverse,self).ElectronP3D()
         unit_3_vector = p/p.R()
-        normal_vector1 = p.Cross(ROOT.Math.XYZVector(1.0,0,0))
+        normal_vector1 = p.Cross(_make_xyzvector(1.0,0,0))
         if normal_vector1.R() != 0:
             normal_vector1 *= 1.0/normal_vector1.R()
-        r1 = ROOT.Math.AxisAngle(unit_3_vector,self.axis_angle)
+        r1 = self.__dict__.get('_electron_angle_rotation_r1')
+        if r1 is None:
+            r1 = ROOT.Math.AxisAngle()
+            self._electron_angle_rotation_r1 = r1
+        r1.SetComponents(unit_3_vector, self.axis_angle)
         rotation_axis = r1(normal_vector1)
-        r2 = ROOT.Math.AxisAngle(rotation_axis,self.shift_angle)
+        r2 = self.__dict__.get('_electron_angle_rotation_r2')
+        if r2 is None:
+            r2 = ROOT.Math.AxisAngle()
+            self._electron_angle_rotation_r2 = r2
+        r2.SetComponents(rotation_axis, self.shift_angle)
         return r2(p)
 
     def ElectronTheta2(self):

@@ -158,6 +158,8 @@ def plot_fit_spectra(*args, **kwargs):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--hist-config-tag", required=True)
+    parser.add_argument("--replot", type=Path,
+                        help="Redraw an existing saved fit JSON without fitting or solving pulls")
     parser.add_argument("--null-only", action="store_true",
                         help="Profile and plot the null without an oscillation fit")
     parser.add_argument("--k", type=int, help="Retained normalized modes; default: full available rank")
@@ -184,6 +186,16 @@ def main():
     parser.add_argument("--validate-only", action="store_true",
                         help="Run --validate-against checks without repeating the fit")
     args = parser.parse_args()
+    if args.replot is not None:
+        if args.no_plots:
+            parser.error("--replot cannot be used with --no-plots")
+        osc = Path(__file__).resolve().parent
+        sys.path.insert(0, str(osc.parent))
+        sys.argv = [sys.argv[0]]
+        from tools.PlotNormalizedFluxPrior import ReplotNormalizedFluxPrior
+        ReplotNormalizedFluxPrior(args.replot, output_dir=args.plots_dir,
+            expected_tag=args.hist_config_tag, ntuple_tag=args.ntuple_tag, root_file=args.root_file)
+        return
     if args.validate_only and args.validate_against is None:
         parser.error("--validate-only requires --validate-against")
     if args.k is not None and args.k < 0:
@@ -376,3 +388,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+

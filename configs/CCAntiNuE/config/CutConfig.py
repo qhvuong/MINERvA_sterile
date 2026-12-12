@@ -98,8 +98,8 @@ SAMPLE_CUTS = {
         "LeptonAngle",
 
         ## REMOVED CUTS
-        # "NonMIPClusFrac",
-        # "TransverseGapScore",
+        "NonMIPClusFrac",
+        "TransverseGapScore",
     ],
     "dEdX" : [
         "NoCut",
@@ -122,8 +122,8 @@ SAMPLE_CUTS = {
         "VertexTrackMultiplicity",
 
         ## REMOVED CUTS
-        # "NonMIPClusFrac",
-        # "TransverseGapScore",
+        "NonMIPClusFrac",
+        "TransverseGapScore",
     ]
 }
 

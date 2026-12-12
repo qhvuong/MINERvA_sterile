@@ -11,11 +11,11 @@
         "start": 12,
         "end": 17
     },
-    "fhc_nue_selection": {
+    "fhc_ratio": {
         "start": 18,
         "end": 29
     },
-    "rhc_nue_selection": {
+    "rhc_ratio": {
         "start": 30,
         "end": 41
     },
@@ -26,5 +26,13 @@
     "rhc_numu_selection": {
         "start": 54,
         "end": 65
+    },
+    "fhc_numu_selection_me": {
+        "start": 66,
+        "end": 90
+    },
+    "rhc_numu_selection_me": {
+        "start": 91,
+        "end": 115
     }
 }

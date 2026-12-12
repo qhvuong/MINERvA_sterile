@@ -38,6 +38,7 @@ errorbandDict = { #keys are the errorbands that need to be renamed, values are w
 sample_pdgs = ["numu","nue","anumu","anue"]
 
 from tools.NuEElasticFluxModel import ElasticFluxMixin
+from tools.StitchSamples import ratio_sources
 
 
 class StitchedHistogram(ElasticFluxMixin):
@@ -118,6 +119,7 @@ class StitchedHistogram(ElasticFluxMixin):
         self.n_flux_universes = 1000
 
         self.hist_config = "HIST_CONFIG.json"
+        self.sample_metadata = None
 
         # self.use_1000_flux_universes = True
 
@@ -308,7 +310,7 @@ class StitchedHistogram(ElasticFluxMixin):
         """
         hist_config = self.hist_config if hist_config is None else hist_config
         if sample_name == "me_elastic":
-            suffix = "_me" if "fhc_elastic_me" in self.mc_hists else ""
+            suffix = "_me" if any(n in self.mc_hists for n in ("fhc_elastic_me", "rhc_elastic_me")) else ""
             samples = [("fhc_elastic" + suffix, 0), ("rhc_elastic" + suffix, 6)]
         else:
             samples = [(sample_name, 0)]
@@ -515,9 +517,8 @@ class StitchedHistogram(ElasticFluxMixin):
             derivatives[key][row] += derivative
 
         for sample, mapping in sample_bins.items():
-            if sample in ("fhc_ratio", "rhc_ratio"):
-                beam = sample[:3]
-                numerator, denominator = beam + "_numu_selection", beam + "_nue_selection"
+            if ratio_sources(sample) is not None:
+                numerator, denominator = ratio_sources(sample)
                 if numerator not in self.mc_hists or denominator not in self.mc_hists:
                     raise ValueError("Missing source histograms for " + sample)
                 for i, row in mapping.items():
@@ -579,9 +580,12 @@ class StitchedHistogram(ElasticFluxMixin):
         """
         size = self.mc_hist.GetNbinsX()
         correction = np.zeros((size, size))
-        for beam in ("fhc", "rhc"):
-            ratio = beam + "_ratio"
-            muon = beam + "_numu_selection"
+        for ratio in self.mc_hists:
+            pair = ratio_sources(ratio)
+            if pair is None:
+                continue
+            beam = ratio
+            muon = pair[0]
             if ratio not in self.mc_hists or muon not in self.mc_hists:
                 continue
             pairs = []
@@ -700,7 +704,15 @@ class StitchedHistogram(ElasticFluxMixin):
             # -------------------------------------------------
             residual = covariance - cov_sans_flux - flux_covariance
 
-            if np.max(np.abs(residual)) > 1e-8:
+            tolerance = 1e-8 + 16 * np.finfo(float).eps * (
+                np.abs(covariance)
+                + np.abs(cov_sans_flux)
+                + np.abs(flux_covariance)
+            )
+            if (
+                not np.all(np.isfinite(residual))
+                or np.any(np.abs(residual) > tolerance)
+            ):
                 raise RuntimeError(
                     "Covariance decomposition failed: "
                     "max |full - sansFlux - flux| = {}".format(
@@ -801,6 +813,9 @@ class StitchedHistogram(ElasticFluxMixin):
 
         if not self.dirty:
             beam = name[:4]
+            pair = ratio_sources(name)
+            electron_source = pair[1] if pair else beam+"nue_selection"
+            muon_source = pair[0] if pair else beam+"numu_selection"
             # ----- Set Electron Neutrino Histograms ----- #
             if "nue_selection" in name:
                 self.nue_hists[name] = mc_hist.Clone()
@@ -809,8 +824,8 @@ class StitchedHistogram(ElasticFluxMixin):
                     raise ValueError("{} has not been added to nueel flavor dictionary. Do this before AddingHistogram()".format('electron_'+name))
                 self.nue_hists[name] = self.nueel_flavors['electron_'+name].Clone()
             elif "ratio" in name:
-                if beam+'nue_selection' in self.nue_hists.keys():
-                    self.nue_hists[name] = self.nue_hists[beam+'nue_selection'].Clone()
+                if electron_source in self.nue_hists.keys():
+                    self.nue_hists[name] = self.nue_hists[electron_source].Clone()
             else:
                 self.nue_hists[name] = self.EmptyHist(mc_hist)
 
@@ -822,8 +837,8 @@ class StitchedHistogram(ElasticFluxMixin):
                     raise ValueError("{} has not been added to nueel flavor dictionary. Do this before AddingHistogram()".format('muon_'+name))
                 self.numu_hists[name] = self.nueel_flavors['muon_'+name].Clone()
             elif "ratio" in name:
-                if beam+'numu_selection' in self.numu_hists.keys():
-                    self.numu_hists[name] = self.numu_hists[beam+'numu_selection'].Clone()
+                if muon_source in self.numu_hists.keys():
+                    self.numu_hists[name] = self.numu_hists[muon_source].Clone()
             else:
                 self.numu_hists[name] = self.EmptyHist(mc_hist)
 
@@ -832,8 +847,8 @@ class StitchedHistogram(ElasticFluxMixin):
                 if name in self.swap_hists.keys():
                     self.swap_hists[name] = self.swap_hists[name]
             elif "ratio" in name:
-                if beam+'nue_selection' in self.swap_hists.keys():
-                    self.swap_hists[name] = self.swap_hists[beam+'nue_selection'].Clone()
+                if electron_source in self.swap_hists.keys():
+                    self.swap_hists[name] = self.swap_hists[electron_source].Clone()
             elif "elastic" in name:
                 self.swap_hists[name] = self.nueel_flavors['muon_'+name].Clone()
             else:
@@ -927,12 +942,21 @@ class StitchedHistogram(ElasticFluxMixin):
                     )
                 )
 
-    def MakeRatio(self, beam):
+    def MakeRatio(self, beam, era="LE"):
         beam = beam.lower()
-        numuname = beam + "_numu_selection"
-        elecname = beam + "_nue_selection"
+        if beam not in ("fhc", "rhc") or era.upper() not in ("LE", "ME"):
+            raise ValueError("Invalid ratio beam or era")
+        suffix = "_me" if era.upper() == "ME" else ""
+        ratio_name = beam + "_ratio" + suffix
+        numuname, elecname = ratio_sources(ratio_name)
 
         if numuname in self.keys and elecname in self.keys:
+            for hists in (self.mc_hists, self.data_hists):
+                n, d = hists[numuname], hists[elecname]
+                ne = [n.GetBinLowEdge(i) for i in range(1, n.GetNbinsX()+2)]
+                de = [d.GetBinLowEdge(i) for i in range(1, d.GetNbinsX()+2)]
+                if len(ne) != len(de) or not np.allclose(ne, de, rtol=0, atol=1e-9):
+                    raise ValueError("Ratio source energy binning differs: "+ratio_name)
             mc_clone = self.mc_hists[numuname].Clone()
             mc_clone.Divide(mc_clone, self.mc_hists[elecname])
 
@@ -944,22 +968,22 @@ class StitchedHistogram(ElasticFluxMixin):
                 mc_clone,
                 self.mc_hists[numuname],
                 self.mc_hists[elecname],
-                bins_to_check=[1, 9, 10],
+                bins_to_check=[i for i in (1, 9, 10) if i <= mc_clone.GetNbinsX()],
                 universes_to_check=[0, 1, 2, 10]
             )
 
-            self.AddHistograms("{}_ratio".format(beam), mc_clone, data_clone)
+            self.AddHistograms(ratio_name, mc_clone, data_clone)
 
-            if beam + "_numu_selection" in self.numu_templates:
+            if numuname in self.numu_templates:
                 self.AddTemplates(
-                    "{}_ratio".format(beam),
-                    numu=self.numu_templates[beam + "_numu_selection"].Clone(),
-                    nue=self.nue_templates[beam + "_nue_selection"].Clone(),
-                    swap=self.swap_templates[beam + "_nue_selection"].Clone()
+                    ratio_name,
+                    numu=self.numu_templates[numuname].Clone(),
+                    nue=self.nue_templates[elecname].Clone(),
+                    swap=self.swap_templates[elecname].Clone()
                 )
 
-                self.titles["{}_ratio".format(beam)] = "%s CC #nu_{#mu}/#nu_{e} Ratio" % (
-                    beam.upper()
+                self.titles[ratio_name] = "%s CC #nu_{#mu}/#nu_{e} Ratio" % (
+                    (era.upper()+" "+beam.upper())
                 )
 
         else:
@@ -1280,6 +1304,12 @@ class StitchedHistogram(ElasticFluxMixin):
     def Write(self,filename):
         print("Writing histograms to {}...".format(filename))
         f = ROOT.TFile(filename,"RECREATE")
+        if self.sample_metadata is not None:
+            metadata = copy.deepcopy(self.sample_metadata)
+            metadata["keys"] = list(self.keys)
+            metadata["stitch_keys"] = list(self.stitchKeys)
+            metadata["titles"] = dict(self.titles)
+            ROOT.TObjString(json.dumps(metadata, allow_nan=False)).Write("stitch_samples_json")
         self.mc_hist.Write()
         self.data_hist.Write()
         self.pseudo_hist.Write()
@@ -1421,6 +1451,26 @@ class StitchedHistogram(ElasticFluxMixin):
         self.numu_template = f.Get(name + "_numu_template")
         self.swap_template = f.Get(name + "_swap_template")
 
+        metadata_obj = f.Get("stitch_samples_json")
+        self.sample_metadata = None
+        if metadata_obj:
+            metadata = json.loads(str(metadata_obj.GetString().Data()))
+            if metadata.get("version") != 1 or not isinstance(metadata.get("keys"), list):
+                raise ValueError("Invalid generalized stitching metadata")
+            keys, active = metadata["keys"], metadata.get("stitch_keys")
+            if (not keys or not all(isinstance(k, str) for k in keys)
+                    or len(set(keys)) != len(keys) or not isinstance(active, list)
+                    or not active or not all(isinstance(k, str) for k in active)
+                    or len(set(active)) != len(active) or not set(active).issubset(keys)):
+                raise ValueError("Invalid generalized sample list/order")
+            n_flux = metadata.get("n_flux_universes")
+            if type(n_flux) is not int or n_flux <= 0:
+                raise ValueError("Invalid generalized Flux universe count")
+            self.SetNFluxUniverses(n_flux)
+            self.sample_metadata = metadata
+            self.keys = list(keys)
+            self.titles.update(metadata.get("titles", {}))
+
         # Only load sample keys that actually exist in the ROOT file.
         loaded_keys = []
 
@@ -1438,6 +1488,11 @@ class StitchedHistogram(ElasticFluxMixin):
             nue_h = f.Get("nue_" + h)
             numu_h = f.Get("numu_" + h)
             swap_h = f.Get("swap_" + h)
+
+            if self.sample_metadata is not None and any(
+                type(hist) != PlotUtils.MnvH1D for hist in (nue_h, numu_h, swap_h)
+            ):
+                raise RuntimeError("Missing generalized sample components: "+h)
 
             if type(nue_h) != PlotUtils.MnvH1D:
                 print("  WARNING: missing nue_{}; using empty hist".format(h))
@@ -1459,12 +1514,16 @@ class StitchedHistogram(ElasticFluxMixin):
             self.numu_templates[h] = f.Get("numu_temp_" + h)
             self.swap_templates[h] = f.Get("swap_temp_" + h)
 
+            if self.sample_metadata is not None and any(
+                not mapping[h] for mapping in (self.nue_templates, self.numu_templates, self.swap_templates)
+            ):
+                raise RuntimeError("Missing generalized sample templates: "+h)
             loaded_keys.append(h)
 
         self.keys = loaded_keys
         self.stitchKeys = loaded_keys.copy()
 
-        for ratio_name in ["fhc_ratio", "rhc_ratio"]:
+        for ratio_name in ([] if self.sample_metadata is not None else ["fhc_ratio", "rhc_ratio"]):
             mc_ratio = f.Get("mc_" + ratio_name)
             data_ratio = f.Get("data_" + ratio_name)
 
@@ -1481,6 +1540,11 @@ class StitchedHistogram(ElasticFluxMixin):
             nue_h = f.Get("nue_" + ratio_name)
             numu_h = f.Get("numu_" + ratio_name)
             swap_h = f.Get("swap_" + ratio_name)
+
+            if self.sample_metadata is not None and any(
+                type(hist) != PlotUtils.MnvH1D for hist in (nue_h, numu_h, swap_h)
+            ):
+                raise RuntimeError("Missing generalized sample components: "+h)
 
             if type(nue_h) != PlotUtils.MnvH1D:
                 raise RuntimeError(
@@ -1537,12 +1601,30 @@ class StitchedHistogram(ElasticFluxMixin):
         # for h in self.keys:
         #     print("  ", h)
 
+        if self.sample_metadata is not None:
+            expected_keys = self.sample_metadata["keys"]
+            if set(self.keys) != set(expected_keys):
+                raise RuntimeError("Generalized stitched file is missing configured samples")
+            self.stitchKeys = list(self.sample_metadata["stitch_keys"])
+            if not set(self.stitchKeys).issubset(self.keys):
+                raise RuntimeError("Invalid saved stitched order")
+
         self.LoadExternalCovariances(f)
         self.LoadJointStatistics(f)
         self.LoadElasticFluxModels(f)
-        # Do not close f before cloning if ROOT owns the objects.
-        # Better: clone everything loaded from file before closing.
-        # But if your old code worked with f.Close(), leave this for now.
+        # Keep loaded objects valid independently of ROOT's directory policy.
+        for attribute in ("pseudo_hist", "nue_hist", "numu_hist", "swap_hist",
+                          "beam_id", "elastic_id", "ratio_id", "nue_template",
+                          "numu_template", "swap_template"):
+            hist = getattr(self, attribute, None)
+            if hist:
+                hist.SetDirectory(0)
+        for mapping in (self.data_hists, self.mc_hists, self.nue_hists,
+                        self.numu_hists, self.swap_hists, self.nue_templates,
+                        self.numu_templates, self.swap_templates):
+            for hist in mapping.values():
+                if hist:
+                    hist.SetDirectory(0)
         f.Close()
 
         for h1 in self.keys:
@@ -2070,6 +2152,13 @@ class StitchedHistogram(ElasticFluxMixin):
                     self.RenameBands(self.numu_hists[h])
                     self.RenameBands(self.swap_hists[h])
             for h1 in self.keys:
+                # A JSON setup may contain only one sample. Synchronize its
+                # own data/components even when no second sample exists.
+                self.mc_hists[h1].AddMissingErrorBandsAndFillWithCV(self.data_hists[h1])
+                self.data_hists[h1].AddMissingErrorBandsAndFillWithCV(self.mc_hists[h1])
+                if not self.dirty:
+                    for components in (self.nue_hists, self.numu_hists, self.swap_hists):
+                        components[h1].AddMissingErrorBandsAndFillWithCV(self.mc_hists[h1])
                 for h2 in self.keys:
                     if h1 != h2:
                         self.mc_hists[h1].AddMissingErrorBandsAndFillWithCV(self.data_hists[h1])
@@ -2656,4 +2745,5 @@ class StitchedHistogram(ElasticFluxMixin):
             print("No self added for {}".format(name))
 
         return(oscHists,total)
+
 

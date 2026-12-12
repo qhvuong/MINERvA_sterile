@@ -121,7 +121,9 @@ def infer_case_and_nprof(path):
             return MASKED_RATIO_CASE, nprof
         if name == "profileOnlyRatio":
             return CASE_PATTERNS["ratioOnly"], nprof
-        key = "directCC_profileAll" if "noRatio" in stem else "ratio_profileAll"
+        is_direct = ("noRatio" in stem or stem.startswith("direct_")
+                     or "directCC_profileAll" in stem)
+        key = "directCC_profileAll" if is_direct else "ratio_profileAll"
         return CASE_PATTERNS[key], nprof
 
     case = None

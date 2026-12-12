@@ -26,6 +26,8 @@ FHC_ANALYSIS_POT = 3.331982991676675e20
 
 # Parse stitch-only args before ANY analysis/config imports see sys.argv.
 _stitch_parser = argparse.ArgumentParser(add_help=False)
+_stitch_parser.add_argument('--plan', action='store_true', help='Print inferred samples and ratio pairs without ROOT or opening inputs.')
+_stitch_parser.add_argument('--check-only', action='store_true', help='Load and validate all inputs without writing stitched files.')
 _stitch_parser.add_argument("--hist-config-tag", "--hist_config_tag", default=None)
 _stitch_parser.add_argument("--elastic-era", choices=["LE", "ME", "BOTH"], default=None)
 _stitch_parser.add_argument("--stitched-output", default=None, help="New output ROOT path; refuses overwrite when supplied.")
@@ -52,6 +54,26 @@ _stitch_parser.add_argument(
 
 _stitch_args, _remaining_argv = _stitch_parser.parse_known_args()
 sys.argv = [sys.argv[0]] + _remaining_argv
+
+# The plan is available even without ROOT or an analysis environment.
+if _stitch_args.plan:
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    import importlib.util
+    helper_path = Path(__file__).resolve().parents[1] / 'tools/StitchSamples.py'
+    helper_spec = importlib.util.spec_from_file_location('_stitch_plan_samples', helper_path)
+    helper = importlib.util.module_from_spec(helper_spec)
+    helper_spec.loader.exec_module(helper)
+    discover_samples, planned_order = helper.discover_samples, helper.planned_order
+    with open(_stitch_args.stitch_input_config) as fin:
+        section = json.load(fin)[_stitch_args.stitch_input_set]
+    specs = discover_samples(section, _stitch_args.elastic_era)
+    order, pairs = planned_order(specs, bool(_stitch_args.ratio_mode), section.get('_stitch', {}).get('order'))
+    print(json.dumps(dict(samples=[{k:v for k,v in s.items() if k!='config'} for s in specs],
+                          stitch_keys=order, ratio_pairs=pairs,
+                          ratio_mode=bool(_stitch_args.ratio_mode),
+                          note='Plan defaults to direct CC; pass --ratio explicitly for a ratio plan.'), indent=2))
+    raise SystemExit(0)
 
 import ROOT
 import PlotUtils
@@ -1290,906 +1312,225 @@ def load_cc_electron_joint_statistics(tuned_file, h_data, h_mc, sample):
     return inputs
 
 
-def load_ccnue_fhc():
-    type_path_map = {
-        "data": stitch_path("fhc_ccnue", "data"),
-        "mc":   stitch_path("fhc_ccnue", "mc"),
-    }
 
-    data_file, mc_file, pot_scale, data_pot, mc_pot = Utilities.getFilesAndPOTScale(
-        "CCnue_allSystematics_fullStatsFluxes", type_path_map, "MAD", True
-    )
 
-    standPOT = data_pot if data_pot is not None else mc_pot
-    binwidthScale = getattr(AnalysisConfig, "binwidth", False)
-
-    print_pot_scale_check("FHC CCnue", data_pot, mc_pot, standPOT)
-
-    tuned_file = ROOT.TFile.Open(
-        stitch_path("fhc_ccnue", "bkgfit")
-    )
-
-    if not tuned_file or tuned_file.IsZombie():
-        raise RuntimeError("Could not open FHC CCnue bkgfit file.")
-
-    h_mc = tuned_file.Get("EN4_predicted_Signal")
-    h_data = tuned_file.Get("EN4_data_bkgSubbed")
-
-    if not h_mc or not h_data:
-        raise RuntimeError("Could not load CCnue tuned histograms from bkgfit file.")
-
-    h_mc = h_mc.Clone("fhc_ccnue_mc")
-    h_data = h_data.Clone("fhc_ccnue_data")
-    h_mc.SetDirectory(0)
-    h_data.SetDirectory(0)
-
-    joint_stats = load_cc_electron_joint_statistics(
-        tuned_file, h_data, h_mc, "fhc_nue_selection"
-    )
-
-    print_hist_bins(h_mc,   "FHC CCnue tuned MC from bkgfit")
-    print_hist_bins(h_data, "FHC CCnue bkg-subtracted data from bkgfit")
-
-    # Nominal nue L/E template.
-    template_file = ROOT.TFile.Open(
-        stitch_path("fhc_ccnue", "mc")
-    )
-
-    template_holder = HistHolder(
-        "Reco Energy vs L/E",
-        template_file,
-        "Signal",
-        True,
-        mc_pot,
-        standPOT
-    )
-
-    # Full nominal template before scaling, for diagnostics.
-    h_template_total_raw = clone_total(
-        template_holder,
-        "fhc_ccnue_template_total_raw",
-    )
-
-    # Apply POT/bin-width scaling once.
-    template_holder.POTScale(binwidthScale)
-
-    # Full nominal template after scaling, for diagnostics.
-    h_template_total = clone_total(
-        template_holder,
-        "fhc_ccnue_template_total",
-    )
-
-    # Physics template: signal categories only.
-    h_template = clone_category_sum(
-        template_holder,
-        SIGNAL_DEFINITION,
-        "fhc_ccnue_template_signal",
-    )
-
-    h_template.SetDirectory(0)
-
-    print_integral_change(
-        "FHC CCnue template total",
-        h_template_total_raw,
-        h_template_total,
-    )
-
-    print("")
-    print("===== FHC NOMINAL TEMPLATE TOTAL VS SIGNAL =====")
-    print("total selected integral =", h_template_total.Integral())
-    print("signal-only integral    =", h_template.Integral())
-
-    swap_type_path_map = {
-        "mc": stitch_path("fhc_ccnue", "swap_mc")
-    }
-
-    _, swap_mc_file, _, _, swap_mc_pot = Utilities.getFilesAndPOTScale(
-        "CCnueswap_allSystematics_fullStatsFluxes", swap_type_path_map, "MAD", True
-    )
-
-    print_pot_scale_check("FHC CCnue swap", None, swap_mc_pot, standPOT)
-
-    swap_file = ROOT.TFile.Open(
-        stitch_path("fhc_ccnue", "swap_mc")
-    )
-
-    swap_template_holder = HistHolder(
-        "Reco Energy vs L/E",
-        swap_file,
-        "Signal",
-        True,
-        swap_mc_pot,
-        standPOT
-    )
-
-    swap_hist_holder = HistHolder(
-        "Biased Neutrino Energy",
-        swap_file,
-        "Signal",
-        True,
-        swap_mc_pot,
-        standPOT
-    )
-
-    # Diagnostic full selected swap before scaling.
-    h_swap_total_raw = clone_total(
-        swap_hist_holder,
-        "fhc_ccnue_swap_total_raw",
-    )
-
-    h_swap_template_total_raw = clone_total(
-        swap_template_holder,
-        "fhc_ccnue_swap_template_total_raw",
-    )
-
-    swap_hist_holder.POTScale(binwidthScale)
-    swap_template_holder.POTScale(binwidthScale)
-
-    # Diagnostic full selected swap after scaling.
-    h_swap_total = clone_total(
-        swap_hist_holder,
-        "fhc_ccnue_swap_total",
-    )
-
-    h_swap_template_total = clone_total(
-        swap_template_holder,
-        "fhc_ccnue_swap_template_total",
-    )
-
-    # Physics objects: signal categories only.
-    h_swap = clone_category_sum(
-        swap_hist_holder,
-        SIGNAL_DEFINITION,
-        "fhc_ccnue_swap_signal",
-    )
-
-    h_swap_template = clone_category_sum(
-        swap_template_holder,
-        SIGNAL_DEFINITION,
-        "fhc_ccnue_swap_template_signal",
-    )
-
-    print("")
-    print("===== FHC SWAP TOTAL VS SIGNAL =====")
-    print("total selected integral =", h_swap_total.Integral())
-    print("signal-only integral    =", h_swap.Integral())
-
-    for i in range(1, h_swap.GetNbinsX() + 1):
-        total = h_swap_total.GetBinContent(i)
-        signal = h_swap.GetBinContent(i)
-
-        fraction = signal / total if abs(total) > 1e-12 else float("nan")
-
-        print(
-            "bin {:2d}: total={:12.6g} signal={:12.6g} "
-            "signal/total={:10.6f}".format(
-                i,
-                total,
-                signal,
-                fraction,
-            )
-        )
-
-    h_swap.SetDirectory(0)
-    h_swap_template.SetDirectory(0)
-
-    print_integral_change(
-        "FHC CCnue swap total 1D",
-        h_swap_total_raw,
-        h_swap_total,
-    )
-
-    print_integral_change(
-        "FHC CCnue swap total template",
-        h_swap_template_total_raw,
-        h_swap_template_total,
-    )
-
-    compare_1d_2d_template(
-        "FHC CCnue nominal",
-        h_mc,
-        h_template
-    )
-
-    compare_1d_2d_template(
-        "FHC CCnue swap",
-        h_swap,
-        h_swap_template
-    )
-
-    return {
-        "mc": h_mc,
-        "data": h_data,
-        "swap": h_swap,
-        "template_nue": h_template,
-        "template_swap": h_swap_template,
-        "joint_stats": joint_stats,
-    }
-
-
-def load_ccnuebar_rhc():
-    type_path_map = {
-        "data": stitch_path("rhc_ccnuebar", "data"),
-        "mc":   stitch_path("rhc_ccnuebar", "mc"),
-    }
-
-    data_file, mc_file, pot_scale, data_pot, mc_pot = Utilities.getFilesAndPOTScale(
-        "CCnuebar_allSystematics_fullStatsFluxes", type_path_map, "MAD", True
-    )
-
-    standPOT = data_pot if data_pot is not None else mc_pot
-    binwidthScale = getattr(AnalysisConfig, "binwidth", False)
-
-    print_pot_scale_check("RHC CCnuebar", data_pot, mc_pot, standPOT)
-
-    tuned_file = ROOT.TFile.Open(
-        stitch_path("rhc_ccnuebar", "bkgfit")
-    )
-
-    if not tuned_file or tuned_file.IsZombie():
-        raise RuntimeError("Could not open RHC CCnuebar bkgfit file.")
-
-    h_mc = tuned_file.Get("EN4_predicted_Signal")
-    h_data = tuned_file.Get("EN4_data_bkgSubbed")
-
-    if not h_mc or not h_data:
-        raise RuntimeError("Could not load CCnuebar tuned histograms from bkgfit file.")
-
-    h_mc = h_mc.Clone("rhc_ccnuebar_mc")
-    h_data = h_data.Clone("rhc_ccnuebar_data")
-    h_mc.SetDirectory(0)
-    h_data.SetDirectory(0)
-
-    joint_stats = load_cc_electron_joint_statistics(
-        tuned_file, h_data, h_mc, "rhc_nue_selection"
-    )
-
-    print_hist_bins(h_mc,   "RHC CCnuebar tuned MC from bkgfit")
-    print_hist_bins(h_data, "RHC CCnuebar bkg-subtracted data from bkgfit")
-
-    template_file = ROOT.TFile.Open(
-        stitch_path("rhc_ccnuebar", "mc")
-    )
-
-    template_holder = HistHolder(
-        "Reco Energy vs L/E",
-        template_file,
-        "Signal",
-        True,
-        mc_pot,
-        standPOT
-    )
-
-    # Full nominal template before scaling, for diagnostics.
-    h_template_total_raw = clone_total(
-        template_holder,
-        "rhc_ccnuebar_template_total_raw",
-    )
-
-    # Apply POT/bin-width scaling once.
-    template_holder.POTScale(binwidthScale)
-
-    # Full nominal template after scaling, for diagnostics.
-    h_template_total = clone_total(
-        template_holder,
-        "rhc_ccnuebar_template_total",
-    )
-
-    # Physics template: signal categories only.
-    h_template = clone_category_sum(
-        template_holder,
-        SIGNAL_DEFINITION,
-        "rhc_ccnuebar_template_signal",
-    )
-
-    h_template.SetDirectory(0)
-
-    print_integral_change(
-        "RHC CCnuebar template total",
-        h_template_total_raw,
-        h_template_total,
-    )
-
-    print("")
-    print("===== RHC NOMINAL TEMPLATE TOTAL VS SIGNAL =====")
-    print("total selected integral =", h_template_total.Integral())
-    print("signal-only integral    =", h_template.Integral())
-
-    swap_type_path_map = {
-        "mc": stitch_path("rhc_ccnuebar", "swap_mc")
-    }
-
-    _, swap_mc_file, _, _, swap_mc_pot = Utilities.getFilesAndPOTScale(
-        "CCnuebarswap_allSystematics_fullStatsFluxes", swap_type_path_map, "MAD", True
-    )
-
-    print_pot_scale_check("RHC CCnuebar swap", None, swap_mc_pot, standPOT)
-
-    swap_file = ROOT.TFile.Open(
-        stitch_path("rhc_ccnuebar", "swap_mc")
-    )
-
-    swap_template_holder = HistHolder(
-        "Reco Energy vs L/E",
-        swap_file,
-        "Signal",
-        True,
-        swap_mc_pot,
-        standPOT
-    )
-
-    swap_hist_holder = HistHolder(
-        "Biased Neutrino Energy",
-        swap_file,
-        "Signal",
-        True,
-        swap_mc_pot,
-        standPOT
-    )
-
-    # Full selected swap before POT scaling.
-    h_swap_total_raw = clone_total(
-        swap_hist_holder,
-        "rhc_ccnuebar_swap_total_raw",
-    )
-
-    h_swap_template_total_raw = clone_total(
-        swap_template_holder,
-        "rhc_ccnuebar_swap_template_total_raw",
-    )
-
-    # Apply POT/bin-width scaling exactly once.
-    swap_hist_holder.POTScale(binwidthScale)
-    swap_template_holder.POTScale(binwidthScale)
-
-    # Full selected swap after scaling, for diagnostics.
-    h_swap_total = clone_total(
-        swap_hist_holder,
-        "rhc_ccnuebar_swap_total",
-    )
-
-    h_swap_template_total = clone_total(
-        swap_template_holder,
-        "rhc_ccnuebar_swap_template_total",
-    )
-
-    # Signal-only physics objects.
-    h_swap = clone_category_sum(
-        swap_hist_holder,
-        SIGNAL_DEFINITION,
-        "rhc_ccnuebar_swap_signal",
-    )
-
-    h_swap_template = clone_category_sum(
-        swap_template_holder,
-        SIGNAL_DEFINITION,
-        "rhc_ccnuebar_swap_template_signal",
-    )
-
-    h_swap.SetDirectory(0)
-    h_swap_template.SetDirectory(0)
-
-    compare_1d_2d_template(
-        "RHC CCnuebar nominal",
-        h_mc,
-        h_template
-    )
-
-    compare_1d_2d_template(
-        "RHC CCnuebar swap",
-        h_swap,
-        h_swap_template
-    )
-
-    return {
-        "mc": h_mc,
-        "data": h_data,
-        "swap": h_swap,
-        "template_nue": h_template,
-        "template_swap": h_swap_template,
-        "joint_stats": joint_stats,
-    }
-
-
-def load_ccnumu_fhc():
-    type_path_map = {
-        "data": stitch_path("fhc_ccnumu", "data"),
-        "mc":   stitch_path("fhc_ccnumu", "mc"),
-    }
-
-    data_file, mc_file, pot_scale, data_pot, mc_pot = Utilities.getFilesAndPOTScale(
-        "CCnumu_allSystematics_fullStatsFluxes", type_path_map, "MAD", True
-    )
-
-    standPOT = data_pot if data_pot is not None else mc_pot
-    binwidthScale = getattr(AnalysisConfig, "binwidth", False)
-
-    print_pot_scale_check("FHC CCnumu", data_pot, mc_pot, standPOT)
-
-    mc_holder = HistHolder(
-        "Biased Neutrino Energy",
-        mc_file,
-        "Signal",
-        True,
-        mc_pot,
-        standPOT
-    )
-
-    data_holder = HistHolder(
-        "Biased Neutrino Energy",
-        data_file,
-        "Signal",
-        False,
-        data_pot,
-        standPOT
-    )
-
-    template_holder = HistHolder(
-        "Reco Energy vs L/E",
-        mc_file,
-        "Signal",
-        True,
-        mc_pot,
-        standPOT
-    )
-
-    h_mc_raw = clone_total(mc_holder, "fhc_ccnumu_mc_raw")
-    h_data_raw = data_holder.GetHist().Clone("fhc_ccnumu_data_raw")
-    h_template_raw = clone_total(template_holder, "fhc_ccnumu_template_raw")
-
-    h_data_raw.SetDirectory(0)
-
-    mc_holder.POTScale(binwidthScale)
-    data_holder.POTScale(binwidthScale)
-    template_holder.POTScale(binwidthScale)
-
-    h_mc = clone_total(mc_holder, "fhc_ccnumu_mc")
-    h_data = data_holder.GetHist().Clone("fhc_ccnumu_data")
-    h_template = clone_total(template_holder, "fhc_ccnumu_template")
-
-    h_data.SetDirectory(0)
-    h_template.SetDirectory(0)
-
-    print_integral_change("FHC CCnumu MC", h_mc_raw, h_mc)
-    print_integral_change("FHC CCnumu data", h_data_raw, h_data)
-    print_integral_change("FHC CCnumu template", h_template_raw, h_template)
-
-    compare_1d_2d_template(
-        "FHC CCnumu",
-        h_mc,
-        h_template
-    )
-
-    return {
-        "mc": h_mc,
-        "data": h_data,
-        "template_numu": h_template,
-    }
-
-
-def load_ccnumubar_rhc():
-    type_path_map = {
-        "data": stitch_path("rhc_ccnumubar", "data"),
-        "mc":   stitch_path("rhc_ccnumubar", "mc"),
-    }
-
-    data_file, mc_file, pot_scale, data_pot, mc_pot = Utilities.getFilesAndPOTScale(
-        "CCnumubar_allSystematics_fullStatsFluxes", type_path_map, "MAD", True
-    )
-
-    standPOT = data_pot if data_pot is not None else mc_pot
-    binwidthScale = getattr(AnalysisConfig, "binwidth", False)
-
-    print_pot_scale_check("RHC CCnumubar", data_pot, mc_pot, standPOT)
-
-    mc_holder = HistHolder(
-        "Biased Neutrino Energy",
-        mc_file,
-        "Signal",
-        True,
-        mc_pot,
-        standPOT
-    )
-
-    print("\n===== RHC CCnumubar 2p2h keys =====")
-    for key in mc_file.GetListOfKeys():
-        name = key.GetName()
-        if "2p2h" in name.lower():
-            obj = mc_file.Get(name)
-            if obj and hasattr(obj, "Integral"):
-                print(
-                    "{:<60s} integral = {}".format(
-                        name,
-                        obj.Integral(),
-                    )
-                )
-            else:
-                print(name)
-
-
-    data_holder = HistHolder(
-        "Biased Neutrino Energy",
-        data_file,
-        "Signal",
-        False,
-        data_pot,
-        standPOT
-    )
-
-    template_holder = HistHolder(
-        "Reco Energy vs L/E",
-        mc_file,
-        "Signal",
-        True,
-        mc_pot,
-        standPOT
-    )
-
-    h_mc_raw = clone_total(mc_holder, "rhc_ccnumubar_mc_raw")
-    h_data_raw = data_holder.GetHist().Clone("rhc_ccnumubar_data_raw")
-    h_template_raw = clone_total(template_holder, "rhc_ccnumubar_template_raw")
-
-    h_data_raw.SetDirectory(0)
-
-    mc_holder.POTScale(binwidthScale)
-    data_holder.POTScale(binwidthScale)
-    template_holder.POTScale(binwidthScale)
-
-    h_mc = clone_total(mc_holder, "rhc_ccnumubar_mc")
-    h_data = data_holder.GetHist().Clone("rhc_ccnumubar_data")
-    h_template = clone_total(template_holder, "rhc_ccnumubar_template")
-
-    h_mc.SetDirectory(0)
-    h_data.SetDirectory(0)
-    h_template.SetDirectory(0)
-
-    print_integral_change("RHC CCnumubar MC", h_mc_raw, h_mc)
-    print_integral_change("RHC CCnumubar data", h_data_raw, h_data)
-    print_integral_change("RHC CCnumubar template", h_template_raw, h_template)
-
-    compare_1d_2d_template(
-        "RHC CCnumubar",
-        h_mc,
-        h_template
-    )
-
-    return {
-        "mc": h_mc,
-        "data": h_data,
-        "template_numu": h_template,
-    }
-
-if __name__ == "__main__":
-    binwidthScale = getattr(AnalysisConfig, "binwidth", False)
+def open_root_checked(path):
+    f = ROOT.TFile.Open(str(path), "READ")
+    if not f or f.IsZombie() or f.TestBit(ROOT.TFile.kRecovered):
+        raise RuntimeError("Invalid/recovered ROOT input: "+str(path))
+    return f
+
+
+def load_cc_sample(spec):
+    """Preserve the legacy POT, background-solve and swapped normalization."""
+    cfg, name = spec['config'], spec['name']
+    handles = []
+    def opened(field):
+        f = open_root_checked(cfg[field]); handles.append(f); return f
+    def holder(f, mc, pot, target, plot):
+        h = HistHolder(plot, f, 'Signal', mc, pot, target)
+        h.POTScale(False)
+        return h
+    try:
+        data_file, mc_file = opened('data'), opened('mc')
+        data_pot = Utilities.getPOTFromFile(cfg['data'])
+        mc_pot = Utilities.getPOTFromFile(cfg['mc'])
+        if not all(v is not None and np.isfinite(v) and v > 0 for v in (data_pot, mc_pot)):
+            raise RuntimeError('Invalid POT metadata for '+name)
+        if spec['kind'] == 'muon':
+            hm = holder(mc_file, True, mc_pot, data_pot, 'Biased Neutrino Energy')
+            hd = holder(data_file, False, data_pot, data_pot, 'Biased Neutrino Energy')
+            ht = holder(mc_file, True, mc_pot, data_pot, 'Reco Energy vs L/E')
+            out = dict(mc=clone_total(hm, name+'_mc'), data=clone_total(hd, name+'_data'),
+                       template_numu=clone_total(ht, name+'_template'))
+        else:
+            tuned_file = opened('bkgfit')
+            mc = get_hist_checked(tuned_file, ['EN4_predicted_Signal'], name+'_mc')
+            data = get_hist_checked(tuned_file, ['EN4_data_bkgSubbed'], name+'_data')
+            joint = load_cc_electron_joint_statistics(tuned_file, data, mc, name)
+            ht = holder(mc_file, True, mc_pot, data_pot, 'Reco Energy vs L/E')
+            template = clone_category_sum(ht, SIGNAL_DEFINITION, name+'_template')
+            swap_file = opened('swap_mc')
+            swap_pot = Utilities.getPOTFromFile(cfg['swap_mc'])
+            if swap_pot is None or not np.isfinite(swap_pot) or swap_pot <= 0:
+                raise RuntimeError('Invalid swapped MC POT: '+name)
+            hs = holder(swap_file, True, swap_pot, data_pot, 'Biased Neutrino Energy')
+            hst = holder(swap_file, True, swap_pot, data_pot, 'Reco Energy vs L/E')
+            swap = clone_category_sum(hs, SIGNAL_DEFINITION, name+'_swap')
+            swap_template = clone_category_sum(hst, SIGNAL_DEFINITION, name+'_swap_template')
+            out = dict(mc=mc, data=data, swap=swap, template_nue=template,
+                       template_swap=swap_template, joint_stats=joint)
+        out['exposure'] = dict(data_pot=data_pot, mc_pot=mc_pot)
+        return out
+    finally:
+        for f in reversed(handles):
+            f.Close()
+
+
+def validate_payload(spec, payload, n_universes):
+    """Validate axes, finite spectra and paired Flux universe counts before output."""
+    name = spec['name']
+    mc, data = payload['mc'], payload['data']
+    edges = [mc.GetBinLowEdge(i) for i in range(1, mc.GetNbinsX()+2)]
+    check_1d_edges(data, edges, name+' data')
+    for key in ('mc', 'data', 'swap', 'electron', 'muon'):
+        h = payload.get(key)
+        if h is None:
+            continue
+        check_1d_edges(h, edges, name+' '+key)
+        for b in range(h.GetNbinsX()+2):
+            if not np.isfinite(h.GetBinContent(b)) or not np.isfinite(h.GetBinError(b)):
+                raise RuntimeError('Nonfinite spectrum: '+name+'/'+key)
+        # Swapped appearance input may be CV-only.
+        if key != 'data' and (key != 'swap' or h.HasVertErrorBand('Flux')):
+            band = h.GetVertErrorBand('Flux')
+            if not band or band.GetNHists() != n_universes:
+                raise RuntimeError('Unexpected Flux universe count: '+name+'/'+key)
+            for u in range(n_universes):
+                universe = band.GetHist(u)
+                if any(not np.isfinite(universe.GetBinContent(b)) for b in range(h.GetNbinsX()+2)):
+                    raise RuntimeError('Nonfinite Flux universe: '+name+'/'+key+' u='+str(u))
+    for key in ('template_numu', 'template_nue', 'template_swap',
+                'template_electron', 'template_muon'):
+        if key in payload:
+            check_2d_reco_edges(payload[key], edges, name+'/'+key, reco_axis='y')
+    print('[VALIDATED]', spec['key'], '->', name, 'bins=', mc.GetNbinsX(),
+          'MC=', mc.Integral(), 'data=', data.Integral())
+
+
+def add_measurement_covariances(stitched, specs, loaded):
+    elastic = [s for s in specs if s['kind'] == 'elastic']
+    for s in elastic:
+        p = loaded[s['name']]
+        if s['era'] == 'LE' and p['cov'] is not None:
+            stitched.external_covariances[s['name']] = p['cov'].Clone(s['name']+'_paper_covariance_matrix')
+    me = [s for s in elastic if s['era'] == 'ME']
+    if not me:
+        return
+    # The published matrix always has 12 rows even when only one beam is used.
+    cov = loaded[me[0]['name']]['joint_cov'].Clone('me_elastic_paper_covariance_matrix')
+    scales = [1.]*12
+    for s in me:
+        payload = loaded[s['name']]
+        other = payload['joint_cov']
+        if cov.GetNrows() != 12 or other.GetNrows() != 12:
+            raise RuntimeError('ME elastic requires the published 12x12 covariance')
+        for i in range(12):
+            for j in range(12):
+                if not np.isclose(cov[i][j], other[i][j], rtol=1e-10, atol=1e-12):
+                    raise RuntimeError('ME measurement covariance differs between inputs')
+        start = 0 if s['beam'] == 'fhc' else 6
+        scales[start:start+6] = [payload['data_scale']]*6
+    for i in range(12):
+        for j in range(12):
+            cov[i][j] *= scales[i]*scales[j]
+    stitched.external_covariances['me_elastic'] = cov
+
+
+def main_generalized():
+    from pathlib import Path
+    from tools.StitchSamples import discover_samples, planned_order, PATH_FIELDS
+    specs = discover_samples(STITCH_INPUTS, _stitch_args.elastic_era)
+    settings = STITCH_INPUTS.get('_stitch', {})
     ratio_mode = (_stitch_args.ratio_mode if _stitch_args.ratio_mode is not None
-                  else getattr(AnalysisConfig, "ratio", False))
-    exclude_samples = getattr(AnalysisConfig, "exclude", [])
-
-    hist_config_tag = (_stitch_args.hist_config_tag
-                       or getattr(AnalysisConfig, "hist_config_tag", "default"))
-
-    if hist_config_tag in [None, "", "none"]:
-        hist_config_tag = "default"
-
-    hist_config_out = "HIST_CONFIG_{}.json".format(hist_config_tag)
-    OUTROOT = "{}/oscillations/rootfiles/NuE_stitched_hists_{}.root".format(
-        ccnueroot,
-        hist_config_tag,
-    )
-
-    if _stitch_args.stitched_output:
-        OUTROOT = os.path.abspath(_stitch_args.stitched_output)
-        if os.path.exists(OUTROOT):
-            raise FileExistsError("Refusing to overwrite " + OUTROOT)
-        os.makedirs(os.path.dirname(OUTROOT), exist_ok=True)
-
-    print("hist_config_tag =", hist_config_tag)
-    print("hist_config_out =", hist_config_out)
-    print("OUTROOT         =", OUTROOT)
-
-    print("Loading FHC CCnue...")
-    fhc_ccnue = load_ccnue_fhc()
-
-    print("Loading RHC CCnuebar...")
-    rhc_ccnuebar = load_ccnuebar_rhc()
-
-    print("Loading FHC CCnumu...")
-    fhc_ccnumu = load_ccnumu_fhc()
-
-    print("Loading RHC CCnumubar...")
-    rhc_ccnumubar = load_ccnumubar_rhc()
-
-    elastic_era = str(
-        _stitch_args.elastic_era or STITCH_INPUTS.get("elastic_era", "LE")
-    ).upper()
-    if elastic_era == "LE":
-        elastic_specs = [("fhc_elastic", "LE", "FHC")]
-    elif elastic_era == "ME":
-        elastic_specs = [
-            ("fhc_elastic", "ME", "FHC"), ("rhc_elastic", "ME", "RHC")
-        ]
-    elif elastic_era == "BOTH":
-        elastic_specs = [
-            ("fhc_elastic", "LE", "FHC"),
-            ("fhc_elastic_me", "ME", "FHC"),
-            ("rhc_elastic_me", "ME", "RHC"),
-        ]
-    else:
-        raise ValueError("elastic_era must be LE, ME, or BOTH")
-    if elastic_era in ("ME", "BOTH") and not getattr(
-        StitchedHistogram, "ME_ELASTIC_JOINT_COVARIANCE_SUPPORTED", False
-    ):
-        raise RuntimeError(
-            "ME stitching requires the joint ME elastic covariance update "
-            "in tools/StitchedHistogram.py."
-        )
-    elastic_samples = {
-        name: load_nue_elastic_prediction(
-            era, beam, sample_name=name,
-            compatibility_loe_edges=[fhc_ccnumu["template_numu"].GetXaxis().GetBinLowEdge(i)
-                for i in range(1, fhc_ccnumu["template_numu"].GetNbinsX()+2)])
-        for name, era, beam in elastic_specs
-    }
-
-    print("\n===== INPUT CHECK =====")
-    print("fhc_ccnue mc integral   :", fhc_ccnue["mc"].Integral())
-    print("fhc_ccnue data integral :", fhc_ccnue["data"].Integral())
-    print("fhc_ccnue swap integral :", fhc_ccnue["swap"].Integral())
-    print("rhc_ccnuebar mc integral   :", rhc_ccnuebar["mc"].Integral())
-    print("rhc_ccnuebar data integral :", rhc_ccnuebar["data"].Integral())
-    print("rhc_ccnuebar swap integral :", rhc_ccnuebar["swap"].Integral())
-    print("fhc_ccnumu mc integral  :", fhc_ccnumu["mc"].Integral())
-    print("fhc_ccnumu data integral:", fhc_ccnumu["data"].Integral())
-    print("rhc_ccnumubar mc integral  :", rhc_ccnumubar["mc"].Integral())
-    print("rhc_ccnumubar data integral:", rhc_ccnumubar["data"].Integral())
-    for sample, payload in elastic_samples.items():
-        for component in ("mc", "data", "electron", "muon"):
-            print(sample, component, "integral:", payload[component].Integral())
-
-    sample_histogram = StitchedHistogram("sample")
-
-    input_set = getattr(AnalysisConfig, "stitch_input_set", "p6")
-
-    if input_set == "p6":
-        n_flux_universes = 100
-    elif input_set.startswith(("p8", "me_p8")):
-        n_flux_universes = 1000
-    else:
-        raise RuntimeError(
-            "Unknown stitch_input_set for flux universes: {}".format(input_set)
-        )
-
-    sample_histogram.SetNFluxUniverses(n_flux_universes)
-
-    print(
-        "Stitch input set = {}, using {} flux universes".format(
-            input_set,
-            n_flux_universes,
-        )
-    )
-
-    # Add regular samples first, especially numu samples
-    sample_histogram.AddHistograms("fhc_nue_selection", fhc_ccnue["mc"], fhc_ccnue["data"])
-    sample_histogram.AddHistograms("rhc_nue_selection", rhc_ccnuebar["mc"], rhc_ccnuebar["data"])
-
-    sample_histogram.AddHistograms("fhc_numu_selection", fhc_ccnumu["mc"], fhc_ccnumu["data"])
-    sample_histogram.AddHistograms("rhc_numu_selection", rhc_ccnumubar["mc"], rhc_ccnumubar["data"])
-
-    # Preserve joint statistics before deriving any ratios.
-    sample_histogram.AddJointStatistics("fhc_nue_selection", fhc_ccnue["joint_stats"])
-    sample_histogram.AddJointStatistics("rhc_nue_selection", rhc_ccnuebar["joint_stats"])
-
-    # Now swapped samples can safely look up fhc/rhc numu integrals
-    sample_histogram.AddSwappedSample("fhc_nue_selection", fhc_ccnue["swap"])
-    sample_histogram.AddSwappedSample("rhc_nue_selection", rhc_ccnuebar["swap"])
-
-    for sample, payload in elastic_samples.items():
-        sample_histogram.AddScatteringFlavors("electron_" + sample, payload["electron"])
-        sample_histogram.AddScatteringFlavors("muon_" + sample, payload["muon"])
-        sample_histogram.AddHistograms(sample, payload["mc"], payload["data"])
-        sample_histogram.AddTemplates(
-            sample,
-            nue=payload["template_electron"],
-            numu=payload["template_muon"],
-            swap=payload["template_muon"],
-        )
-
-        if payload.get("flux_model") is not None:
-            sample_histogram.AddElasticFluxModel(sample, payload["flux_model"])
-
-    # Add CC templates before making ratios / copying.
-    sample_histogram.AddTemplates(
-        "fhc_numu_selection",
-        numu=fhc_ccnumu["template_numu"],
-    )
-    sample_histogram.AddTemplates(
-        "rhc_numu_selection",
-        numu=rhc_ccnumubar["template_numu"],
-    )
-    sample_histogram.AddTemplates(
-        "fhc_nue_selection",
-        nue=fhc_ccnue["template_nue"],
-        swap=fhc_ccnue["template_swap"],
-    )
-    sample_histogram.AddTemplates(
-        "rhc_nue_selection",
-        nue=rhc_ccnuebar["template_nue"],
-        swap=rhc_ccnuebar["template_swap"],
-    )
-
-    sample_histogram.CleanErrorBands(errsToRemove)
-    stitched = copy.deepcopy(sample_histogram)
-
-    elastic_excluded = exclude_has(exclude_samples, "elastic")
-
-    if not elastic_excluded:
-        # Keep LE's published measurement covariance as its own block.
-        for name, payload in elastic_samples.items():
-            if payload["cov"] is not None:
-                stitched.external_covariances[name] = payload["cov"].Clone(
-                    name + "_paper_covariance_matrix"
-                )
-
-        me_names = [name for name, era, beam in elastic_specs if era == "ME"]
-        if me_names:
-            fhc, rhc = (elastic_samples[name] for name in me_names)
-            cov = fhc["joint_cov"].Clone("me_elastic_paper_covariance_matrix")
-            for i in range(12):
-                for j in range(12):
-                    if not np.isclose(
-                        cov[i][j], rhc["joint_cov"][i][j], rtol=1e-10, atol=1e-12
-                    ):
-                        raise RuntimeError("FHC/RHC joint ME measurement covariance differs")
-            # Published ordering: ME FHC six bins, then ME RHC six bins.
-            scales = [fhc["data_scale"]] * 6 + [rhc["data_scale"]] * 6
-            for i in range(12):
-                for j in range(12):
-                    cov[i][j] *= scales[i] * scales[j]
-            stitched.external_covariances["me_elastic"] = cov
-
-    if ratio_mode:
-        print("\nRatio mode is ON")
-        print("  Making FHC flavor ratio")
-        stitched.MakeRatio("fhc")
-        print("  Making RHC flavor ratio")
-        stitched.MakeRatio("rhc")
-    else:
-        print("\nRatio mode is OFF: using direct CCnue/CCnuebar/CCnumu/CCnumubar samples")
-
-    # Apply broad keyword exclusions, e.g. --exclude nue
-    stitched.ApplyExclusion(exclude_samples)
-
-    # Force final stitched order.
-    elastic_order = [name for name, era, beam in elastic_specs]
-    if ratio_mode:
-        desired_order = elastic_order + [
-            "fhc_ratio",
-            "rhc_ratio",
-            "fhc_numu_selection",
-            "rhc_numu_selection",
-        ]
-    else:
-        desired_order = elastic_order + [
-            "fhc_nue_selection",
-            "rhc_nue_selection",
-            "fhc_numu_selection",
-            "rhc_numu_selection",
-        ]
-
-    stitched.stitchKeys = [
-        k for k in desired_order
-        if k in stitched.stitchKeys
-    ]
-
-    print("\nSamples to be stitched:")
-    for k in stitched.stitchKeys:
-        print(" ", k)
-
-    def check_bad_bins(h, label):
-        print("\nChecking", label)
-        print("Integral:", h.Integral())
-        for i in range(0, h.GetNbinsX() + 2):
-            v = h.GetBinContent(i)
-            e = h.GetBinError(i)
-            if not np.isfinite(v) or not np.isfinite(e):
-                print("  BAD bin", i, "content =", v, "error =", e)
-
-    check_bad_bins(rhc_ccnumubar["mc"], "rhc_ccnumubar mc")
-    check_bad_bins(rhc_ccnumubar["data"], "rhc_ccnumubar data")
-
-    print("About to stitch...")
-    stitched.Stitch()
-    print("Finished stitch.")
-
-    if os.path.exists("HIST_CONFIG.json"):
-        shutil.copyfile("HIST_CONFIG.json", hist_config_out)
-        print("Copied HIST_CONFIG.json ->", hist_config_out)
-    else:
-        print("WARNING: HIST_CONFIG.json was not produced by Stitch().")
-
-    print("\n===== STITCHED CHECK =====")
-    print("stitched data integral:", stitched.data_hist.Integral())
-    print("stitched mc integral  :", stitched.mc_hist.Integral())
-    print("stitched swap integral:", stitched.swap_hist.Integral())
-    print("stitched nbins        :", stitched.mc_hist.GetNbinsX())
-
-    # np.savetxt("mc_cv.csv", np.array(stitched.mc_hist)[1:-1], delimiter=",")
-    # np.savetxt("data_cv.csv", np.array(stitched.data_hist)[1:-1], delimiter=",")
-
-    # csv_dir = "{}/oscillations/csvs/{}".format(ccnueroot, hist_config_tag)
-
-    # if not os.path.exists(csv_dir):
-    #     os.makedirs(csv_dir)
-
-    # mc_cv = np.array(stitched.mc_hist)[1:-1]
-    # data_cv = np.array(stitched.data_hist)[1:-1]
-
-    # cov_full = stitched.GetCovarianceMatrix(False)
-    # cov_sans = stitched.GetCovarianceMatrix(True)
-    # cov_flux = cov_full - cov_sans
-
-    # np.savetxt(
-    #     "{}/mc_cv.csv".format(csv_dir),
-    #     mc_cv,
-    #     delimiter=",",
-    #     header="mc_cv",
-    #     comments="",
-    # )
-
-    # np.savetxt(
-    #     "{}/data_cv.csv".format(csv_dir),
-    #     data_cv,
-    #     delimiter=",",
-    #     header="data_cv",
-    #     comments="",
-    # )
-
-    # np.savetxt(
-    #     "{}/cov_full.csv".format(csv_dir),
-    #     cov_full,
-    #     delimiter=",",
-    # )
-
-    # np.savetxt(
-    #     "{}/cov_sansFlux.csv".format(csv_dir),
-    #     cov_sans,
-    #     delimiter=",",
-    # )
-
-    # np.savetxt(
-    #     "{}/cov_flux.csv".format(csv_dir),
-    #     cov_flux,
-    #     delimiter=",",
-    # )
-
-    # np.savetxt(
-    #     "{}/inv_cov_full.csv".format(csv_dir),
-    #     stitched.GetInverseCovarianceMatrix(False),
-    #     delimiter=",",
-    # )
-
-    # np.savetxt(
-    #     "{}/inv_cov_sansFlux.csv".format(csv_dir),
-    #     stitched.GetInverseCovarianceMatrix(True),
-    #     delimiter=",",
-    # )
-
-    # np.savetxt(
-    #     "{}/A_flux_universes_minus_cv.csv".format(csv_dir),
-    #     stitched.GetAMatrix(),
-    #     delimiter=",",
-    # )
-
-    # print("Wrote stitched CSV outputs to", csv_dir)
-
-    stitched.Write(OUTROOT)
-    print("Wrote stitched file to", OUTROOT)
-
-    # c = ROOT.TCanvas("c", "c", 900, 700)
-    # c.SetLogy()
-    # stitched.mc_hist.SetLineWidth(2)
-    # stitched.mc_hist.Draw("HIST")
-    # stitched.data_hist.Draw("E1 SAME")
-    # c.Print("stitched_{}.png".format(hist_config_tag))
+                  else bool(getattr(AnalysisConfig, 'ratio', False)))
+    order, pairs = planned_order(specs, ratio_mode, settings.get('order'))
+    input_set = _stitch_args.stitch_input_set
+    n_universes = settings.get('n_flux_universes', 1000 if input_set.startswith(('p8', 'me_p8')) else 100)
+    if type(n_universes) is not int or n_universes <= 0:
+        raise ValueError('n_flux_universes must be a positive integer')
+    removals = settings.get('remove_error_bands', errsToRemove)
+    if not isinstance(removals, list) or not all(isinstance(x, str) for x in removals):
+        raise ValueError('remove_error_bands must be a list of names')
+    if getattr(AnalysisConfig, 'binwidth', False):
+        raise ValueError('Generalized stitching uses counts; disable bin-width normalization')
+    # Explicit paths never silently fall back to an older file or skip a sample.
+    for s in specs:
+        for field in PATH_FIELDS:
+            path = s['config'].get(field)
+            if path is not None and not Path(path).is_file():
+                raise FileNotFoundError('{} {}: {}'.format(s['key'], field, path))
+    tag = _stitch_args.hist_config_tag or getattr(AnalysisConfig, 'hist_config_tag', None) or 'generalized'
+    rootpath = Path(_stitch_args.stitched_output or (Path(ccnueroot)/'oscillations/rootfiles'/('NuE_stitched_hists_'+tag+'.root'))).resolve()
+    histpath = Path('HIST_CONFIG_'+tag+'.json').resolve()
+    reportpath = rootpath.with_suffix('.manifest.json')
+    if not _stitch_args.check_only:
+        for p in (rootpath, histpath, reportpath):
+            if p.exists():
+                raise FileExistsError('Refusing to overwrite '+str(p))
+    loaded = {}
+    # Load CC first so elastic compatibility histograms can share their L/E axis.
+    for s in specs:
+        if s['kind'] != 'elastic':
+            loaded[s['name']] = load_cc_sample(s)
+            validate_payload(s, loaded[s['name']], n_universes)
+    loe = None
+    for payload in loaded.values():
+        template = payload.get('template_numu') or payload.get('template_nue')
+        if template is not None:
+            loe = [template.GetXaxis().GetBinLowEdge(i) for i in range(1, template.GetNbinsX()+2)]
+            break
+    if loe is None:
+        # Compatibility templates are unused by a flux-folded elastic model;
+        # retain the currently agreed common L/E grid for elastic-only setups.
+        loe = [i*.015 for i in range(34)]
+    for s in specs:
+        if s['kind'] == 'elastic':
+            loaded[s['name']] = load_nue_elastic_prediction(s['era'], s['beam'].upper(),
+                                            sample_name=s['key'], compatibility_loe_edges=loe)
+            validate_payload(s, loaded[s['name']], n_universes)
+    obj = StitchedHistogram('sample')
+    obj.SetNFluxUniverses(n_universes)
+    for s in specs:
+        name, payload = s['name'], loaded[s['name']]
+        obj.titles[name] = s['title']
+        if s['kind'] == 'elastic':
+            obj.AddScatteringFlavors('electron_'+name, payload['electron'])
+            obj.AddScatteringFlavors('muon_'+name, payload['muon'])
+        obj.AddHistograms(name, payload['mc'], payload['data'])
+        if s['kind'] == 'muon':
+            obj.AddTemplates(name, numu=payload['template_numu'])
+        elif s['kind'] == 'electron':
+            obj.AddJointStatistics(name, payload['joint_stats'])
+            obj.AddSwappedSample(name, payload['swap'])
+            obj.AddTemplates(name, nue=payload['template_nue'], swap=payload['template_swap'])
+        else:
+            obj.AddTemplates(name, nue=payload['template_electron'], numu=payload['template_muon'], swap=payload['template_muon'])
+            if payload.get('flux_model') is not None:
+                obj.AddElasticFluxModel(name, payload['flux_model'])
+    obj.CleanErrorBands(removals)
+    add_measurement_covariances(obj, specs, loaded)
+    for pair in pairs:
+        obj.MakeRatio(pair['beam'], era=pair['era'])
+    # Exclusions remove output blocks; sources remain available for ratio/Jacobian use.
+    excluded = getattr(AnalysisConfig, 'exclude', []) or []
+    obj.stitchKeys = [name for name in order if not (
+        exclude_has(excluded, name) or
+        any(exclude_has(excluded, token) and token in name for token in ('fhc', 'rhc', 'numu', 'nue', 'elastic', 'ratio'))
+    )]
+    if not obj.stitchKeys:
+        raise ValueError('No output samples remain after exclusions')
+    obj.GetCommonLEBinEdges()  # Check all template L/E axes before any output.
+    obj.sample_metadata = dict(version=1, input_set=input_set, n_flux_universes=n_universes,
+        samples=[{k:v for k,v in s.items() if k != 'config'} for s in specs],
+        ratio_pairs=pairs, input_paths={s['key']:s['config'] for s in specs},
+        keys=list(obj.keys), stitch_keys=list(obj.stitchKeys), titles=dict(obj.titles))
+    print('Output sample order:', obj.stitchKeys)
+    if _stitch_args.check_only:
+        print('PASS input loading, spectra, templates, systematics and ratio assembly. No stitched files written.')
+        return
+    rootpath.parent.mkdir(parents=True, exist_ok=True)
+    obj.Stitch()
+    shutil.copyfile('HIST_CONFIG.json', histpath)
+    obj.Write(str(rootpath))
+    report = dict(obj.sample_metadata, output=str(rootpath), hist_config=str(histpath),
+                  stitched_bins=obj.mc_hist.GetNbinsX(), n_flux_universes=n_universes)
+    with reportpath.open('x') as f:
+        json.dump(report, f, indent=2, allow_nan=False); f.write('\n')
+    print('Wrote:', rootpath)
+    print('Histogram config:', histpath)
+    print('Sample manifest:', reportpath)
 
 
+if __name__ == '__main__':
+    main_generalized()

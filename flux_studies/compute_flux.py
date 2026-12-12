@@ -553,6 +553,8 @@ class FluxCalculator(object):
                 self._target_nucleon = nucleon
                 self._nu_flavor = nu_flavor
                 self._nu_helicity = nu_helicity
+
+                self._fiducial_apothem_mm = 881.25
                 
                 self._qgsp = qgsp
                 self._testing = testing
@@ -979,7 +981,13 @@ class FluxCalculator(object):
                     This version corresponds to the frozen detector CCQE one. """
                 upstream_z_cut = "mc_vtx[2]>6117"    #this is just US of module 30
                 downstream_z_cut = "mc_vtx[2]<8193"  #this is just DS of module 75
-                hexagon_cut = "(TMath::Abs(mc_vtx[0])<850.0) && ((TMath::Abs(mc_vtx[1])<850.0/TMath::Sqrt(3.0))||TMath::Abs(mc_vtx[1]) < 850.0*2/TMath::Sqrt(3.0) - TMath::Abs(mc_vtx[0]/TMath::Sqrt(3.0)))"
+                # hexagon_cut = "(TMath::Abs(mc_vtx[0])<850.0) && ((TMath::Abs(mc_vtx[1])<850.0/TMath::Sqrt(3.0))||TMath::Abs(mc_vtx[1]) < 850.0*2/TMath::Sqrt(3.0) - TMath::Abs(mc_vtx[0]/TMath::Sqrt(3.0)))"
+                a = self._fiducial_apothem_mm
+                hexagon_cut = (
+                "(TMath::Abs(mc_vtx[0]) < {a}) && "
+                "(TMath::Abs(mc_vtx[1]) < "
+                "(2*{a} - TMath::Abs(mc_vtx[0]))/TMath::Sqrt(3.0))"
+                ).format(a=a)
                 
                 return "(%s)" % ") && (".join([upstream_z_cut, downstream_z_cut, hexagon_cut])
         def GetSelectionCuts(self):
@@ -1032,9 +1040,24 @@ class FluxCalculator(object):
                 self._params["E_bin_edges"] = array.array("d", self._flux_binning)
 
                 # These parameters must match the fiducial region used in GetFiducialCut.
-#                self._params["area"] = 2.503   # area (in m^2) of hexagon apothem 0.85 m
-                self._params["area"] = 2.562   # area (in m^2) of hexagon apothem 0.86 m
-                self._params["n_scattering_centers"] = 2.20722e+27  # scattering centers/(cm^2) for 1 plane, Carbon only
+                #self._params["area"] = 2.503   # area (in m^2) of hexagon apothem 0.85 m
+                #self._params["area"] = 2.562   # area (in m^2) of hexagon apothem 0.86 m
+                # self._params["n_scattering_centers"] = 2.20722e+27  # scattering centers/(cm^2) for 1 plane, Carbon only
+
+                apothem_mm = self._fiducial_apothem_mm
+
+                self._params["fiducial_apothem_mm"] = apothem_mm
+                self._params["area"] = (
+                2.0 * math.sqrt(3.0) * (apothem_mm / 1000.0)**2
+                )
+
+                # Carbon atoms per plane; preserve the existing composition convention.
+                self._params["n_scattering_centers"] = float(
+                ROOT.PlotUtils.TargetUtils().GetTrackerNCarbonAtoms(
+                        1.0, False, apothem_mm
+                )
+                )
+
                 self._params["n_planes"] = (75-30+1)*2  # module 30-75 inclusive
 
                 # Variable-width binning: do NOT use one global bin width.
